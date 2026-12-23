@@ -239,3 +239,10 @@ body{padding-bottom:env(safe-area-inset-bottom)}
   #hud button{flex:1 1 auto;min-width:52px;min-height:38px;font-size:9px;letter-spacing:.06em;padding:0 6px}
   #hud .brand span b{display:inline}
 }
+
+@media (max-width:640px){
+  #hud{padding-right:10px}
+  #hud .stat:has(#clock){display:none}
+  #hud button{min-height:44px;font-size:9px}
+  #hud .brand span{font-size:7.5px}
+}
