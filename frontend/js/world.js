@@ -265,36 +265,70 @@ export function createWorld(scene, rnd) {
 
   function bazaar() {
     const d = DISTRICTS.find((x) => x.id === 'bazaar');
+    const awnings = ['#ff9ecb', '#39ff9b', '#e8b53c', '#7fd7ff', '#a06bff'];
+    const goods = ['#c8e07a', '#e8b53c', '#7fd7ff', '#ff9ecb'];
+    // central lane runs north-south; stalls line both sides facing in
+    function stall(x, z, side, i) {
+      const color = awnings[i % awnings.length];
+      box(x, z, 6, 5, 2.4, M.wood);
+      box(x, z + side * 2.9, 5.4, 0.9, 0.9, M.dark, { y: heightAt(x, z) + 2.4 });
+      const aw = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.24, 4.4),
+        new THREE.MeshStandardMaterial({ color, roughness: 0.8 }));
+      aw.position.set(x, heightAt(x, z) + 3.2, z); aw.rotation.x = side * 0.16;
+      put(aw, x, z);
+      for (const px of [-3, 3]) box(x + px, z + side * 2.2, 0.22, 0.22, 3.2, M.bark, { y: heightAt(x, z) });
+      // stacked goods on the counter
+      for (let k = 0; k < 3; k++) {
+        box(x - 1.6 + k * 1.5, z + side * 2.9, 0.7, 0.7, 0.7,
+          new THREE.MeshStandardMaterial({ color: goods[(i + k) % goods.length], roughness: 0.7 }),
+          { y: heightAt(x, z) + 3.1 });
+      }
+    }
+    for (let i = 0; i < 9; i++) {
+      const z = d.z - 26 + i * 6.4;
+      stall(d.x - 11, z, 1, i);
+      stall(d.x + 11, z, -1, i + 2);
+    }
+    // the four buyable stalls sit at the mouth of the lane
     const stock = [
       { id: 'seeds_gold', label: 'GOLD SEED', price: 130 },
       { id: 'glass', label: 'GLASS x5', price: 70 },
       { id: 'neon', label: 'NEON x4', price: 120 },
       { id: 'wood', label: 'WOOD x10', price: 45 },
     ];
-    const awnings = ['#ff9ecb', '#39ff9b', '#e8b53c', '#7fd7ff'];
     stock.forEach((it, i) => {
-      const a = -0.9 + i * 0.6;
-      const x = d.x + Math.cos(a) * 34, z = d.z + Math.sin(a) * 34;
-      box(x, z, 10, 8, 4.4, M.wood);
-      const aw = new THREE.Mesh(new THREE.BoxGeometry(11, 0.3, 6),
-        new THREE.MeshStandardMaterial({ color: awnings[i], roughness: 0.8 }));
-      aw.position.set(x, heightAt(x, z) + 4.4, z + 3.4); aw.rotation.x = -0.22;
+      const x = d.x - 22 + i * 14, z = d.z + 30;
+      box(x, z, 9, 7, 4.2, M.wood);
+      const aw = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.26, 6),
+        new THREE.MeshStandardMaterial({ color: awnings[i % awnings.length], roughness: 0.8 }));
+      aw.position.set(x, heightAt(x, z) + 4.3, z + 3); aw.rotation.x = -0.2;
       put(aw, x, z);
-      sign(x, z + 4.4, it.label, awnings[i], 0, 0.7);
-      doors.push({ x, z: z + 4.6, kind: 'shop', shop: it, stock: i, name: it.label });
+      sign(x, z + 3.4, it.label, awnings[i % awnings.length], 0, 0.7);
+      doors.push({ x, z: z + 3.6, kind: 'shop', shop: it, stock: i, name: it.label });
     });
-    // central tower + stalls + lanterns
-    box(d.x, d.z, 12, 12, 16, M.gold);
-    sign(d.x, d.z + 6.4, 'BAZAAR', '#ff9ecb', 0, 1.2);
-    landmarks.push({ x: d.x, z: d.z, name: 'Bazaar' });
-    for (let i = 0; i < 22; i++) {
-      const a = rnd() * Math.PI * 2, r = 12 + rnd() * 38;
-      const x = d.x + Math.cos(a) * r, z = d.z + Math.sin(a) * r;
-      if (Math.hypot(x - d.x, z - d.z) < 8) continue;
-      box(x, z, 3, 2, 1.4, M.wood);
-      box(x, z, 1.2, 1.2, 2.6, M.dark, { y: heightAt(x, z) + 2.4 });
-      if (rnd() < 0.5) sign(x, z + 1.6, ['FRUIT', 'PIPES', 'ROLLS', 'RESIN'][Math.floor(rnd() * 4)], '#ff9ecb', 0, 0.45);
+    // lantern strings down the lane
+    const lampMat = new THREE.MeshStandardMaterial({ color: '#ffd76b', emissive: '#ffd76b', emissiveIntensity: 1.3 });
+    for (let i = 0; i < 8; i++) {
+      const z = d.z - 24 + i * 7;
+      box(d.x, z, 22, 0.14, 0.14, M.dark, { y: heightAt(d.x, z) + 4.6 });
+      for (let k = -2; k <= 2; k++) box(d.x + k * 4.2, z, 0.5, 0.5, 0.6, lampMat, { y: heightAt(d.x, z) + 4.1 });
     }
+    // gate arch
+    box(d.x - 13, d.z + 38, 3, 3, 13, M.gold);
+    box(d.x + 13, d.z + 38, 3, 3, 13, M.gold);
+    box(d.x, d.z + 38, 29, 2.4, 2.2, M.gold, { y: heightAt(d.x, d.z + 38) + 11 });
+    sign(d.x, d.z + 36.6, 'BAZAAR', '#ff9ecb', Math.PI, 1.6);
+    for (const sx of [-1, 1]) {
+      for (let i = 0; i < 5; i++) {
+        const z = d.z - 20 + i * 9;
+        box(d.x + sx * 15, z, 0.3, 0.3, 3.4, M.bark, { y: heightAt(d.x + sx * 15, z) });
+        box(d.x + sx * 15, z, 0.7, 0.7, 0.8, lampMat, { y: heightAt(d.x + sx * 15, z) + 3.2 });
+      }
+    }
+    const glow = new THREE.PointLight('#ff9ecb', 3, 40); glow.position.set(d.x, heightAt(d.x, d.z) + 6, d.z + 30);
+    scene.add(glow);
+    landmarks.push({ x: d.x, z: d.z + 40, name: 'Bazaar gate' });
+    landmarks.push({ x: d.x, z: d.z, name: 'Bazaar lane' });
   }
 
   function arena() {
