@@ -31,9 +31,29 @@
     <button id="btnJournal" class="ghost">missions</button>
     <button id="btnWeather" class="ghost">rain</button>
     <button id="btnMenu" class="ghost">menu</button>
+    <button id="btnMini" class="ghost">map</button>
   </header>
 
   <div id="prompt" class="hidden"></div>
+  <div id="hint" class="hidden"></div>
+  <canvas id="mini" width="150" height="150" class="hidden"></canvas>
+  <div id="tut" class="hidden">
+    <div class="tutCard">
+      <b id="tutStep">1 / 4</b>
+      <p id="tutText"></p>
+      <button id="tutNext" class="primary">NEXT</button>
+      <button id="tutSkip" class="ghost">SKIP</button>
+    </div>
+  </div>
+  <div id="questLine" class="hidden"></div>
+  <div id="npcBox" class="hidden">
+    <b id="npcName"></b>
+    <p id="npcText"></p>
+    <div class="npcrow">
+      <button id="npcQuest" class="primary hidden">TAKE THE JOB</button>
+      <button id="npcClose" class="ghost">CLOSE</button>
+    </div>
+  </div>
   <div id="chatLog"></div>
   <input id="chatInput" maxlength="160" placeholder="say something… (Enter)" class="hidden">
   <div id="hotbar" class="hidden"></div>
@@ -116,6 +136,11 @@
       <button class="primary" id="resume">resume</button>
       <button class="ghost" id="openWardrobe">wardrobe</button>
       <button class="ghost" id="saveNow">save progress</button>
+      <div class="settings">
+        <label>camera speed <input id="setSens" type="range" min="2" max="16" step="1"></label>
+        <label>quality <select id="setQuality"><option value="low">low</option><option value="normal">normal</option><option value="high">high</option></select></label>
+        <label>sound <input id="setSound" type="checkbox"></label>
+      </div>
       <button class="ghost" id="toMenu">back to title</button>
       <p class="save" id="pauseNote"></p>
     </div>

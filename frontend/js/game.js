@@ -3,8 +3,9 @@ import { createWorld, DISTRICTS, CREW, HALF, CELL, heightAt, onRoad, districtAt,
 import { createHunt, makeChallenges, TYPES, RARITY } from './hunt.js';
 import { blank as blankProg, addXp, checkAchievements, MISSIONS, missionById, xpFor, MAX_LEVEL } from './progression.js';
 import { loadCommunity, buildCommunity, OFFICIAL } from './community.js';
-import { blip } from '../audio/sfx.js';
+import { blip, step, ambient } from '../audio/sfx.js';
 import { API, WS_URL } from './api.js';
+import { createNPCs } from './npcs.js';
 const D = (id) => DISTRICTS.find((d) => d.id === id);
 
 /* ============================ SETUP ============================ */
@@ -50,8 +51,8 @@ sun.position.set(45, 80, 30);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.bias = -0.0004;
-sun.shadow.camera.left = -42; sun.shadow.camera.right = 42;
-sun.shadow.camera.top = 42; sun.shadow.camera.bottom = -42;
+sun.shadow.camera.left = -70; sun.shadow.camera.right = 70;
+sun.shadow.camera.top = 70; sun.shadow.camera.bottom = -70;
 scene.add(sun); scene.add(sun.target);
 const fill = new THREE.DirectionalLight('#bcd6ff', 0.55);
 fill.position.set(-40, 30, -25);
@@ -147,9 +148,44 @@ const hunt = createHunt({
   onDiscover: (e) => toast(`puzzle solved — the stash opened near the vault (${e?.x?.toFixed(0)}, ${e?.z?.toFixed(0)})`),
 });
 const items = hunt.entries;
+
+/* ---------- street npcs + quests ---------- */
+const npcSys = createNPCs({ scene, heightAt });
+const npcQuest = { npc: null, typeId: null, need: 3, got: 0, reward: 120 };
+const npcBox = document.getElementById('npcBox');
 const challenges = makeChallenges(localStorage.getItem('sz-id') || 'anon');
 
 /* ---------- audio (see /audio/sfx.js) ---------- */
+
+/* ---------- footstep dust ---------- */
+const dustGeo = new THREE.PlaneGeometry(0.4, 0.4);
+const dustMat = new THREE.MeshBasicMaterial({ color: '#cfd8c8', transparent: true, opacity: 0.4, depthWrite: false });
+const dust = [];
+for (let i = 0; i < 22; i++) {
+  const m = new THREE.Mesh(dustGeo, dustMat.clone());
+  m.rotation.x = -Math.PI / 2;
+  m.visible = false;
+  m.userData.life = 0;
+  scene.add(m);
+  dust.push(m);
+}
+let dustIdx = 0;
+function puff(pos) {
+  const m = dust[dustIdx++ % dust.length];
+  m.position.set(pos.x + (rnd() - 0.5) * 0.3, pos.y + 0.06, pos.z + (rnd() - 0.5) * 0.3);
+  m.scale.setScalar(0.7 + rnd() * 0.4);
+  m.visible = true;
+  m.userData.life = 1;
+}
+function updateDust(dt) {
+  for (const m of dust) {
+    if (!m.visible) continue;
+    m.userData.life -= dt * 1.7;
+    if (m.userData.life <= 0) { m.visible = false; continue; }
+    m.material.opacity = m.userData.life * 0.35;
+    m.scale.multiplyScalar(1 + dt * 1.9);
+  }
+}
 
 /* ---------- book + map state ---------- */
 const huntProgress = { book: {}, found: [], completed: {} };
@@ -279,6 +315,198 @@ billboard(0, 34, 0, ['TRAYS TREES', 'FOUNDER', 'KICK.COM/TRAYSTREES50'], '#e8b53
   scene.add(spot); scene.add(spot.target);
 }
 
+
+/* ============================ STREET DRESSING ============================ */
+{
+  const lampPost = new THREE.MeshStandardMaterial({ color: '#20262b', roughness: 0.7, metalness: 0.4 });
+  const bulbMat = new THREE.MeshBasicMaterial({ color: '#ffe9a8' });
+  const poolMat = new THREE.MeshBasicMaterial({ color: '#ffdf94', transparent: true, opacity: 0.075, depthWrite: false });
+  const poolGeo = new THREE.CircleGeometry(2.6, 16);
+
+  for (let z = -66; z <= 62; z += 13) {
+    for (const sx of [-8.4, 8.4]) {
+      const dir = -Math.sign(sx);
+      const y0 = heightAt(sx, z);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.26, 0.22, 8), lampPost);
+      base.position.set(sx, y0 + 0.11, z); scene.add(base);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.1, 4.4, 8), lampPost);
+      post.position.set(sx, y0 + 2.3, z);
+      scene.add(post);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.09, 0.09), lampPost);
+      arm.position.set(sx + dir * 0.42, y0 + 4.46, z);
+      scene.add(arm);
+      const shade = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.3, 8, 1, true), lampPost);
+      shade.position.set(sx + dir * 0.82, y0 + 4.3, z);
+      scene.add(shade);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), bulbMat);
+      bulb.position.set(sx + dir * 0.82, y0 + 4.16, z);
+      scene.add(bulb);
+      const cone = new THREE.Mesh(
+        new THREE.ConeGeometry(2.2, 4.1, 12, 1, true),
+        new THREE.MeshBasicMaterial({ color: '#ffe1a0', transparent: true, opacity: 0.045, side: THREE.DoubleSide, depthWrite: false })
+      );
+      cone.position.set(sx + dir * 0.88, y0 + 2.1, z);
+      scene.add(cone);
+      const pool = new THREE.Mesh(poolGeo, poolMat);
+      pool.rotation.x = -Math.PI / 2;
+      pool.position.set(sx + dir * 0.9, y0 + 0.05, z);
+      scene.add(pool);
+      addBox(post, 0.4, 0.4, 4.4);
+    }
+  }
+
+  // benches, bins, planters along the sidewalks
+  const woodMat = new THREE.MeshStandardMaterial({ color: '#6a4a2c', roughness: 0.9 });
+  const metalMat = new THREE.MeshStandardMaterial({ color: '#2b3238', roughness: 0.6, metalness: 0.5 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: '#3f8a45', roughness: 0.9 });
+  for (let z = -52; z <= 52; z += 17) {
+    for (const sx of [-11, 11]) {
+      const bz = z + 5.5;
+      const by = heightAt(sx, bz);
+      for (let s = 0; s < 3; s++) {
+        const slat = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.08, 0.16), woodMat);
+        slat.position.set(sx, by + 0.6, bz - 0.2 + s * 0.2);
+        scene.add(slat);
+      }
+      for (let s = 0; s < 2; s++) {
+        const slat = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.13, 0.07), woodMat);
+        slat.position.set(sx, by + 0.86 + s * 0.18, bz - Math.sign(sx) * 0.28);
+        scene.add(slat);
+      }
+      for (const lx of [-0.9, 0.9]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.6, 0.5), metalMat);
+        leg.position.set(sx + lx, by + 0.3, bz);
+        scene.add(leg);
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.46), metalMat);
+        arm.position.set(sx + lx, by + 0.72, bz);
+        scene.add(arm);
+      }
+      addBox({ position: new THREE.Vector3(sx, by, bz) }, 2.1, 0.6, 0.75);
+    }
+  }
+  for (let z = -47; z <= 47; z += 23) {
+    for (const sx of [-10.6, 10.6]) {
+      const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.3, 0.9, 8), metalMat);
+      bin.position.set(sx, heightAt(sx, z) + 0.45, z);
+      scene.add(bin);
+      const tx = sx + Math.sign(sx) * 1.7, tz = z + 3, ty = heightAt(tx, tz);
+      const tub = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.45, 0.6, 10), woodMat);
+      tub.position.set(tx, ty + 0.3, tz);
+      scene.add(tub);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.06, 6, 12), woodMat);
+      rim.rotation.x = Math.PI / 2;
+      rim.position.set(tx, ty + 0.6, tz);
+      scene.add(rim);
+      const soil = new THREE.Mesh(new THREE.CylinderGeometry(0.47, 0.47, 0.08, 10), new THREE.MeshStandardMaterial({ color: '#3b2b1e', roughness: 1 }));
+      soil.position.set(tx, ty + 0.6, tz);
+      scene.add(soil);
+      for (let b = 0; b < 3; b++) {
+        const bush = new THREE.Mesh(new THREE.ConeGeometry(0.26 - b * 0.05, 0.7 + b * 0.25, 6), leafMat);
+        bush.position.set(tx + (rnd() - 0.5) * 0.3, ty + 0.9 + b * 0.25, tz + (rnd() - 0.5) * 0.3);
+        scene.add(bush);
+      }
+      addBox(tub, 1.1, 1.1, 1.4);
+    }
+  }
+
+  // overhead cables between the lamp posts
+  const cableMat = new THREE.MeshBasicMaterial({ color: '#14181c' });
+  for (let z = -60; z <= 60; z += 26) {
+    const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 17, 4), cableMat);
+    cable.rotation.z = Math.PI / 2;
+    cable.position.set(0, 6.2, z);
+    scene.add(cable);
+  }
+
+  // lit windows stepped up the near buildings so the avenue reads at night
+  const winMat = new THREE.MeshBasicMaterial({ color: '#ffd98a', transparent: true, opacity: 0.5 });
+  const winMatCool = new THREE.MeshBasicMaterial({ color: '#9fd8ff', transparent: true, opacity: 0.4 });
+  for (const c of colliders) {
+    const p = c.mesh.position;
+    if (!p || Math.abs(p.x) > 26 || Math.abs(p.z) > 74) continue;
+    if (c.h < 6 || c.w < 4) continue;
+    const side = Math.sign(p.x) || 1;
+    const rows = Math.min(6, Math.floor(c.h / 3));
+    for (let r = 0; r < rows; r++) {
+      for (let k = 0; k < 3; k++) {
+        if (rnd() > 0.62) continue;
+        const ww = 0.9 + rnd() * 0.7, wh = 1.15 + rnd() * 0.9;
+        const win = new THREE.Mesh(new THREE.PlaneGeometry(ww, wh), rnd() > 0.78 ? winMatCool : winMat);
+        win.position.set(p.x - side * (c.w / 2 + 0.03), 2.6 + r * 2.7, p.z - c.d / 2 + 1.3 + k * 2.2);
+        win.rotation.y = -side * Math.PI / 2;
+        win.material = win.material.clone();
+        win.material.opacity = 0.25 + rnd() * 0.5;
+        scene.add(win);
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(ww + 0.16, wh + 0.16, 0.06), new THREE.MeshStandardMaterial({ color: '#0d1114', roughness: 0.9 }));
+        frame.position.set(p.x - side * (c.w / 2 + 0.005), 2.6 + r * 2.7, p.z - c.d / 2 + 1.3 + k * 2.2);
+        scene.add(frame);
+      }
+    }
+  }
+}
+
+/* ============================ PAVEMENT, CURBS, TREES ============================ */
+{
+  const curbMat = new THREE.MeshStandardMaterial({ color: '#9aa2a8', roughness: 0.85 });
+  const walkMat = new THREE.MeshStandardMaterial({ color: '#5c646b', roughness: 0.95 });
+  const trunkMat = new THREE.MeshStandardMaterial({ color: '#4a3524', roughness: 1 });
+  const leafA = new THREE.MeshStandardMaterial({ color: '#2f6b35', roughness: 1, flatShading: true });
+  const leafB = new THREE.MeshStandardMaterial({ color: '#3f8a45', roughness: 1, flatShading: true });
+
+  // sidewalks + curbs flanking the avenue
+  for (const sx of [-9.6, 9.6]) {
+    const walk = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.16, 150), walkMat);
+    walk.position.set(sx, 0.12, -3);
+    walk.receiveShadow = true;
+    scene.add(walk);
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.34, 150), curbMat);
+    curb.position.set(sx - Math.sign(sx) * 1.66, 0.17, -3);
+    scene.add(curb);
+  }
+
+  // zebra crossing + stop line at the plaza mouth
+  const asphalt = new THREE.Mesh(new THREE.PlaneGeometry(15, 150), new THREE.MeshStandardMaterial({ color: '#262b30', roughness: 0.98 }));
+  asphalt.rotation.x = -Math.PI / 2;
+  asphalt.position.set(0, 0.015, -3);
+  asphalt.receiveShadow = true;
+  scene.add(asphalt);
+  const paint = new THREE.MeshBasicMaterial({ color: '#f2f5ec', transparent: true, opacity: 0.92 });
+  for (let i = 0; i < 9; i++) {
+    const stripe = new THREE.Mesh(new THREE.PlaneGeometry(13.6, 0.62), paint);
+    stripe.rotation.x = -Math.PI / 2;
+    stripe.position.set(0, 0.03, 27.5 + i * 0.9);
+    scene.add(stripe);
+  }
+
+  // street trees: instanced so 40+ trees cost four draw calls
+  const spots = [];
+  for (let z = -60; z <= 58; z += 19) for (const sx of [-12.6, 12.6]) spots.push([sx, z]);
+  const trunkGeo = new THREE.CylinderGeometry(0.16, 0.24, 2.4, 6);
+  const leafGeo = new THREE.IcosahedronGeometry(1.05, 0);
+  const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, spots.length);
+  const crowns = new THREE.InstancedMesh(leafGeo, leafA, spots.length * 2);
+  trunks.castShadow = true;
+  crowns.castShadow = true;
+  const mtx = new THREE.Matrix4();
+  const quat = new THREE.Quaternion();
+  spots.forEach(([sx, z], i) => {
+    const y = heightAt(sx, z);
+    mtx.compose(new THREE.Vector3(sx, y + 1.2, z), quat, new THREE.Vector3(1, 1, 1));
+    trunks.setMatrixAt(i, mtx);
+    for (let c = 0; c < 2; c++) {
+      mtx.compose(
+        new THREE.Vector3(sx + (rnd() - 0.5) * 0.6, y + 3 + c * 0.8, z + (rnd() - 0.5) * 0.6),
+        quat,
+        new THREE.Vector3(1 - c * 0.25, 1 - c * 0.15, 1 - c * 0.25)
+      );
+      crowns.setMatrixAt(i * 2 + c, mtx);
+    }
+    addBox({ position: new THREE.Vector3(sx, y, z) }, 0.5, 0.5, 3);
+  });
+  trunks.instanceMatrix.needsUpdate = true;
+  crowns.instanceMatrix.needsUpdate = true;
+  scene.add(trunks, crowns);
+}
 
 /* ============================ TIME OF DAY + WEATHER ============================ */
 const skyState = { t: 0.32, rain: 0, wind: 1 };
@@ -536,7 +764,34 @@ function applyCosmetics() {
   }
 }
 
-const player = { pos: new THREE.Vector3(0, 0, 18), vel: new THREE.Vector3(), yaw: Math.PI, onGround: true, speed: 7.2, crouch: false, sprint: false, coyote: 0, camMode: 1 };
+const player = { pos: new THREE.Vector3(0, 0, 18), vel: new THREE.Vector3(), yaw: Math.PI, onGround: true, speed: 7.2, crouch: false, sprint: false, coyote: 0, camMode: 1, squash: 0, stepT: 0, fovKick: 0 };
+const _camBox = new THREE.Box3();
+const _camRay = new THREE.Ray();
+const _camTarget = new THREE.Vector3();
+const _head = new THREE.Vector3();
+
+// shorten the camera arm when a collider sits between the player and the lens
+function cameraClearance(origin, dir, want) {
+  let best = want;
+  _camRay.set(origin, dir);
+  for (let i = 0; i < colliders.length; i++) {
+    const c = colliders[i];
+    const p = c.mesh.position;
+    if (!p) continue;
+    const dx = Math.abs(p.x - origin.x), dz = Math.abs(p.z - origin.z);
+    if (dx > want + c.w && dz > want + c.d) continue;
+    _camBox.set(
+      new THREE.Vector3(p.x - c.w / 2, p.y, p.z - c.d / 2),
+      new THREE.Vector3(p.x + c.w / 2, p.y + (c.h || 4), p.z + c.d / 2)
+    );
+    const hit = _camRay.intersectBox(_camBox, new THREE.Vector3());
+    if (hit) {
+      const d = hit.distanceTo(origin);
+      if (d < best) best = d;
+    }
+  }
+  return Math.max(1.2, best - 0.45);
+}
 
 /* ============================ VEHICLES ============================ */
 const VEHICLE_TYPES = {
@@ -647,6 +902,7 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => keys.delete(e.code));
 
 let camYaw = 0, camPitch = 0.34, dragging = false, lastX = 0, lastY = 0;
+const settings = { sens: Number(localStorage.getItem('sz-sens') || 5), quality: localStorage.getItem('sz-q') || 'normal', sound: localStorage.getItem('sz-snd') !== '0' };
 const isTouch = matchMedia('(hover: none)').matches;
 canvas.addEventListener('mousedown', (e) => {
   if (state.buildMode && e.button === 0) { placeBlock(); return; }
@@ -656,8 +912,9 @@ canvas.addEventListener('mousedown', (e) => {
 addEventListener('mouseup', () => (dragging = false));
 addEventListener('mousemove', (e) => {
   if (!dragging || state.inCar) return;
-  camYaw -= (e.clientX - lastX) * 0.005;
-  camPitch = clamp(camPitch + (e.clientY - lastY) * 0.004, -0.15, 0.9);
+  const k = settings.sens / 5;
+  camYaw -= (e.clientX - lastX) * 0.005 * k;
+  camPitch = clamp(camPitch + (e.clientY - lastY) * 0.004 * k, -0.15, 0.9);
   lastX = e.clientX; lastY = e.clientY;
 });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -675,8 +932,9 @@ canvas.addEventListener('touchstart', (e) => {
 canvas.addEventListener('touchmove', (e) => {
   const t = [...e.changedTouches].find((x) => x.identifier === lookId);
   if (!t || state.inCar) return;
-  camYaw -= (t.clientX - lookX) * 0.006;
-  camPitch = clamp(camPitch + (t.clientY - lookY) * 0.005, -0.15, 0.9);
+  const k = settings.sens / 5;
+  camYaw -= (t.clientX - lookX) * 0.006 * k;
+  camPitch = clamp(camPitch + (t.clientY - lookY) * 0.005 * k, -0.15, 0.9);
   lookX = t.clientX; lookY = t.clientY;
 }, { passive: true });
 canvas.addEventListener('touchend', () => (lookId = null));
@@ -764,7 +1022,10 @@ function updatePlayer(dt) {
   if (!inside) {
     const g = heightAt(player.pos.x, player.pos.z);
     if (player.pos.y <= g) {
-      if (!player.onGround && player.vel.y < -9) rig.position.y -= 0.08;
+      if (!player.onGround) {
+        player.squash = Math.min(1, Math.abs(player.vel.y) / 12);
+        if (player.vel.y < -6) step('land');
+      }
       player.pos.y = g; player.vel.y = 0; player.onGround = true;
     }
   }
@@ -777,19 +1038,50 @@ function updatePlayer(dt) {
     rig.scale.set(1, player.crouch ? 0.74 : 1, 1);
     rig.position.y -= bob;
   }
+  // landing squash
+  player.squash = Math.max(0, player.squash - dt * 4.2);
+  const squash = 1 - player.squash * 0.22;
+  rig.scale.set(1 / Math.max(0.82, squash) ** 0.35, squash, 1 / Math.max(0.82, squash) ** 0.35);
+
   const cadence = player.sprint ? 0.026 : 0.014;
-  const swing = Math.sin(performance.now() * cadence) * (moving ? (player.sprint ? 1.05 : 0.7) : 0);
-  legL.rotation.x = swing; legR.rotation.x = -swing;
-  armL.rotation.x = -swing * 0.7; armR.rotation.x = swing * 0.7;
+  const air = !player.onGround && !state.inCar;
+  const swing = Math.sin(performance.now() * cadence) * (moving ? (player.sprint ? 1.15 : 0.72) : 0);
+  if (air) {
+    legL.rotation.x = -0.5; legR.rotation.x = 0.28;
+    armL.rotation.x = -0.9; armR.rotation.x = -0.9;
+  } else {
+    legL.rotation.x = swing; legR.rotation.x = -swing;
+    armL.rotation.x = -swing * 0.7; armR.rotation.x = swing * 0.7;
+  }
+
+  // footsteps: dust + click, paced by cadence
+  if (moving && player.onGround) {
+    player.stepT -= dt * (player.sprint ? 1.5 : 1);
+    if (player.stepT <= 0) {
+      player.stepT = player.sprint ? 0.26 : 0.38;
+      puff(player.pos);
+      step(player.sprint ? 'run' : 'walk');
+    }
+  }
 
   const far = innerWidth < 820 ? 1.3 : 1;
-  const dist = player.camMode === 0 ? 0.001 : (player.camMode === 2 ? 4.6 : player.camMode === 3 ? 9.4 : 6.4) * far;
+  let dist = player.camMode === 0 ? 0.001 : (player.camMode === 2 ? 4.6 : player.camMode === 3 ? 9.4 : 6.4) * far;
   const lift = (player.crouch ? 1.0 : 1.6) + (player.camMode === 0 ? 0.1 : 0);
+  if (player.camMode !== 0 && !inside) {
+    _head.set(player.pos.x, player.pos.y + lift, player.pos.z);
+    const dir = _camTarget.set(Math.sin(camYaw) * Math.cos(camPitch), Math.sin(camPitch), Math.cos(camYaw) * Math.cos(camPitch)).normalize();
+    dist = cameraClearance(_head, dir, dist);
+  }
   const cx = player.pos.x + Math.sin(camYaw) * Math.cos(camPitch) * dist;
   const cz = player.pos.z + Math.cos(camYaw) * Math.cos(camPitch) * dist;
   const cy = player.pos.y + lift + Math.sin(camPitch) * dist;
-  camera.position.lerp(new THREE.Vector3(cx, cy, cz), clamp(dt * (player.camMode === 0 ? 22 : 9), 0, 1));
+  camera.position.lerp(_camTarget.set(cx, cy, cz), clamp(dt * (player.camMode === 0 ? 22 : 9), 0, 1));
   camera.lookAt(player.pos.x, player.pos.y + (player.crouch ? 0.9 : 1.3), player.pos.z);
+
+  // sprint widens the lens a touch; falls away when you stop
+  player.fovKick = lerp(player.fovKick, player.sprint && moving && !state.inCar ? 7 : 0, clamp(dt * 4, 0, 1));
+  camera.fov = (innerWidth < 820 ? 76 : 62) + player.fovKick;
+  camera.updateProjectionMatrix();
   rig.visible = player.camMode !== 0;
 }
 
@@ -845,6 +1137,7 @@ function driveVehicle(dt, ix, iz) {
 
 /* ============================ INTERACT / COLLECT ============================ */
 const promptEl = document.getElementById('prompt');
+const hintEl = document.getElementById('hint');
 const clockEl = document.getElementById('clock');
 function toast(t) {
   promptEl.textContent = t;
@@ -854,6 +1147,10 @@ function toast(t) {
 }
 
 function interact() {
+  if (!inside) {
+    const npc = npcSys.nearest(player.pos);
+    if (npc) return talkTo(npc);
+  }
   if (inside) {
     if (player.pos.z > 10.6) return leaveInterior();
     if (inside.kind === 'shop' && Math.abs(player.pos.z + 4.5) < 5.2 && Math.abs(player.pos.x - inside.x) < 5.5) {
@@ -948,6 +1245,50 @@ function interact() {
   toast('nothing here');
 }
 
+function talkTo(npc) {
+  const { text, done } = npcSys.line(npc);
+  document.getElementById('npcName').textContent = npc.name;
+  document.getElementById('npcText').textContent = text;
+  npcBox.classList.remove('hidden');
+  state.playing = false;
+  const btn = document.getElementById('npcQuest');
+  btn.classList.toggle('hidden', !done || !!npc.quest);
+  btn.onclick = () => {
+    if (npc.quest) return;
+    const family = npc.name === 'Wino87' ? ['bong_mini', 'bong_gold', 'bong_legend'] : npc.name === 'Murphy' ? ['goat'] : ['seeds', 'seeds_gold'];
+    npc.quest = { family, label: npc.name === 'Wino87' ? 'bongs' : npc.name === 'Murphy' ? 'goat statues' : 'seed packets', need: 3, got: 0 };
+    toast(`${npc.name} wants 3 ${npc.quest.label}`);
+    npcBox.classList.add('hidden');
+    state.playing = true;
+    syncQuest();
+  };
+}
+
+document.getElementById('npcClose').onclick = () => { npcBox.classList.add('hidden'); state.playing = true; };
+
+function syncQuest() {
+  const el = document.getElementById('questLine');
+  const active = npcSys.npcs.find((n) => n.quest && n.quest.got < n.quest.need);
+  if (!active) { el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  el.textContent = `${active.name}: ${active.quest.got}/${active.quest.need} ${active.quest.label}`;
+}
+
+function stepQuests(typeId) {
+  for (const n of npcSys.npcs) {
+    if (!n.quest || n.quest.got >= n.quest.need || !n.quest.family.includes(typeId)) continue;
+    n.quest.got++;
+    if (n.quest.got >= n.quest.need) {
+      n.quest.done = true;
+      state.buds += npcQuest.reward;
+      addRes('neon', 2);
+      toast(`${n.name} paid out · +${npcQuest.reward} buds +2 neon`);
+      syncHud(); save();
+    }
+    syncQuest();
+  }
+}
+
 function collect(mesh) {
   mesh.userData.taken = true;
   mesh.userData.pop = 0;
@@ -960,6 +1301,7 @@ function collect(mesh) {
   prog.stats.byRarity[mesh.userData.rarity] = (prog.stats.byRarity[mesh.userData.rarity] || 0) + 1;
   addXp(prog, { common: 6, uncommon: 10, rare: 18, epic: 40, legendary: 80, mythic: 160 }[mesh.userData.rarity] || 6, levelUp);
   bumpMissions('type', mesh.userData.typeId);
+  stepQuests(mesh.userData.typeId);
   checkAch();
   blip(mesh.userData.rarity);
   showFind(mesh);
@@ -1234,7 +1576,7 @@ spawnNodes('crystal', 10, D('tunnels').x, D('tunnels').z, D('tunnels').r - 14);
 /* ============================ PROPERTY ============================ */
 function registerLots() {
   const e = D('estates');
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 9; i++) {
     const x = e.x - 45 + i * 18, z = e.z - 12;
     world.lots.push({ id: i + 1, x, z, owner: state.lots?.[i] ? state.name : null, price: 250 + i * 50 });
   }
@@ -1689,6 +2031,95 @@ document.getElementById('closeJournal').onclick = () => {
 };
 const ACHIEVEMENT_COUNT = 10;
 
+/* ============================ MINIMAP ============================ */
+const mini = document.getElementById('mini');
+const mctx = mini.getContext('2d');
+let miniOn = localStorage.getItem('sz-mini') !== '0';
+const miniBlocks = [];
+let miniatureTick = 0;
+for (const c of colliders) {
+  const p = c.mesh && c.mesh.position;
+  if (!p || (c.h || 0) < 4) continue;
+  miniBlocks.push({ x: p.x, z: p.z, w: c.w, d: c.d });
+}
+
+function drawMini() {
+  if (!miniOn) return;
+  const W = mini.width, H = mini.height;
+  const span = 130;
+  const ox = player.pos.x, oz = player.pos.z;
+  const px = (x) => ((x - ox) / span + 0.5) * W;
+  const pz = (z) => ((z - oz) / span + 0.5) * H;
+  mctx.fillStyle = 'rgba(8,11,13,.9)';
+  mctx.fillRect(0, 0, W, H);
+  // roads: the avenue grid the world is built on
+  mctx.strokeStyle = '#2b3238';
+  mctx.lineWidth = Math.max(4, (7 / span) * W);
+  mctx.beginPath();
+  mctx.moveTo(px(0), 0); mctx.lineTo(px(0), H);
+  mctx.moveTo(0, pz(0)); mctx.lineTo(W, pz(0));
+  mctx.stroke();
+  // buildings as blocks (pre-filtered once)
+  mctx.fillStyle = '#1c2328';
+  for (const c of miniBlocks) {
+    const x = px(c.x), z = pz(c.z);
+    if (x < -20 || z < -20 || x > W + 20 || z > H + 20) continue;
+    mctx.fillRect(x - (c.w / span) * W / 2, z - (c.d / span) * H / 2, Math.max(2, (c.w / span) * W), Math.max(2, (c.d / span) * H));
+  }
+  for (const d of DISTRICTS) {
+    const x = px(d.x), z = pz(d.z);
+    if (x < -40 || z < -40 || x > W + 40 || z > H + 40) continue;
+    mctx.strokeStyle = d.accent + '66';
+    mctx.beginPath(); mctx.arc(x, z, (d.r / span) * W, 0, Math.PI * 2); mctx.stroke();
+  }
+  for (const it of items) {
+    if (it.userData.taken) continue;
+    const x = px(it.position.x), z = pz(it.position.z);
+    if (x < 0 || z < 0 || x > W || z > H) continue;
+    mctx.fillStyle = RARITY[it.userData.rarity].color;
+    mctx.globalAlpha = 0.85; mctx.fillRect(x - 1.5, z - 1.5, 3, 3); mctx.globalAlpha = 1;
+  }
+  for (const n of npcSys.npcs) {
+    const x = px(n.mesh.position.x), z = pz(n.mesh.position.z);
+    mctx.fillStyle = '#e8b53c'; mctx.beginPath(); mctx.arc(x, z, 2.6, 0, Math.PI * 2); mctx.fill();
+  }
+  mctx.strokeStyle = '#fff'; mctx.lineWidth = 2;
+  mctx.beginPath(); mctx.moveTo(W / 2, H / 2 - 5); mctx.lineTo(W / 2 + 4, H / 2 + 4); mctx.lineTo(W / 2 - 4, H / 2 + 4); mctx.closePath(); mctx.stroke();
+  mctx.fillStyle = '#8f9a93'; mctx.font = '9px ui-monospace,monospace'; mctx.textAlign = 'left';
+  mctx.fillText('N', 4, 11);
+}
+
+document.getElementById('btnMini').onclick = () => {
+  miniOn = !miniOn;
+  localStorage.setItem('sz-mini', miniOn ? '1' : '0');
+  mini.classList.toggle('hidden', !miniOn);
+};
+
+/* ============================ TUTORIAL ============================ */
+const TUT = [
+  'WASD or the left stick to move. Shift sprints, Space jumps, Ctrl crouches.',
+  'Drag the mouse (or right side of the screen) to swing the camera. V cycles camera modes.',
+  'Walk up to a glowing collectible and press E (or the E button) to take it.',
+  'B opens build mode, C opens crafting. Everything you place, find or buy saves automatically.'
+];
+let tutStep = 0;
+function showTut() {
+  document.getElementById('tutStep').textContent = `${tutStep + 1} / ${TUT.length}`;
+  document.getElementById('tutText').textContent = TUT[tutStep];
+  document.getElementById('tut').classList.remove('hidden');
+  state.playing = false;
+}
+function endTut() {
+  localStorage.setItem('sz-tut', '1');
+  document.getElementById('tut').classList.add('hidden');
+  state.playing = true;
+}
+document.getElementById('tutNext').onclick = () => {
+  tutStep++;
+  if (tutStep >= TUT.length) endTut(); else showTut();
+};
+document.getElementById('tutSkip').onclick = () => { tutStep = 0; endTut(); };
+
 /* ============================ BOOK + MAP ============================ */
 function openBook() {
   document.getElementById('pause').classList.add('hidden');
@@ -1856,6 +2287,17 @@ function animate() {
     g.children[0].material.emissive?.set(me ? '#e8b53c' : '#000000');
   }
 
+  updateDust(dt);
+  if (state.playing && miniatureTick++ % 3 === 0) drawMini();
+  if (state.playing && !inside) {
+    const talk = npcSys.nearest(player.pos);
+    const pick = talk ? null : items.find((i) => !i.userData.taken && i.position.distanceTo(player.pos) < 2.6);
+    if (talk) hintEl.innerHTML = '<b>E</b> talk to ' + talk.name;
+    else if (pick) hintEl.innerHTML = '<b>E</b> take ' + pick.userData.name;
+    hintEl.classList.toggle('hidden', !talk && !pick);
+  } else hintEl.classList.add('hidden');
+  if (state.playing) npcSys.update(dt, player.pos);
+
   // time of day
   skyState.t = (skyState.t + dt / 480) % 1;
   paintSky();
@@ -2012,7 +2454,10 @@ document.getElementById('play').onclick = async () => {
   pollPlayers();
   setInterval(pollPlayers, 8000);
   setTimeout(() => load.classList.add('hidden'), 1100);
+  if (settings.sound) ambient(true);
   setInterval(save, 20000);
+  mini.classList.toggle('hidden', !miniOn);
+  if (!localStorage.getItem('sz-tut')) setTimeout(showTut, 500);
 };
 
 document.getElementById('btnWeather').onclick = () => {
@@ -2031,6 +2476,28 @@ function pause() {
   state.playing = false;
   document.getElementById('pause').classList.remove('hidden');
 }
+
+/* ============================ SETTINGS ============================ */
+function applyQuality() {
+  const ratio = settings.quality === 'high' ? Math.min(devicePixelRatio, 2) : settings.quality === 'low' ? 1 : Math.min(devicePixelRatio, 1.5);
+  renderer.setPixelRatio(innerWidth < 820 ? Math.min(ratio, 1.2) : ratio);
+  renderer.shadowMap.enabled = settings.quality !== 'low';
+  sun.castShadow = settings.quality !== 'low';
+  scene.traverse((o) => { if (o.isMesh) o.castShadow = settings.quality !== 'low' && o.castShadow; });
+}
+{
+  const sens = document.getElementById('setSens');
+  const q = document.getElementById('setQuality');
+  const snd = document.getElementById('setSound');
+  sens.value = settings.sens;
+  q.value = settings.quality;
+  snd.checked = settings.sound;
+  sens.oninput = () => { settings.sens = Number(sens.value); localStorage.setItem('sz-sens', settings.sens); };
+  q.onchange = () => { settings.quality = q.value; localStorage.setItem('sz-q', settings.quality); applyQuality(); };
+  snd.onchange = () => { settings.sound = snd.checked; localStorage.setItem('sz-snd', settings.sound ? '1' : '0'); ambient(settings.sound); };
+}
+applyQuality();
+
 addEventListener('beforeunload', save);
 
 // debug handles for QA
