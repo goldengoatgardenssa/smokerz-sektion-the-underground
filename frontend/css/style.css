@@ -300,3 +300,6 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 }
 
 @media (max-width:640px){#emotes{top:auto;bottom:330px;left:12px;grid-template-columns:repeat(2,34px)}}
+
+#emotes{top:auto !important;bottom:196px !important}
+@media (max-width:640px){#emotes{bottom:330px !important}}
