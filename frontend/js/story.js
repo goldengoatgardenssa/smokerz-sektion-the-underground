@@ -78,7 +78,7 @@ export function createStory({ scene, heightAt, districts }) {
   };
   const beats = [];
   const push = (kind, pos, color, text, build) => {
-    const y = heightAt(pos[0], pos[1]);
+    const y = heightAt(pos[0], pos[1]) + 0.35;
     const group = new THREE.Group();
     const r = ring(pos[0], y, pos[1], color);
     scene.add(r);
