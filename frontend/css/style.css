@@ -508,3 +508,5 @@ input,#name{min-height:48px}
 .recipe.short em{color:#ff8f8f;opacity:1}
 .recipe.short button{opacity:.5}
 #pack{gap:6px;flex-wrap:wrap}
+.recipe.short{opacity:.62}
+.recipe.short button{opacity:1}
