@@ -5,7 +5,11 @@ const DIALOGUE = [
   ['Wino87', 'the sektion runs on buds, not luck', 'bring me 3 bongs and I will pay for the round'],
   ['Murphy', 'goat statue north of the avenue glows at night', 'touch it and the vault levers wake up'],
   ['LadyLotus', 'seeds in the greenlands, gold in the tunnels', '3 seed packets gets you my spare coil'],
+  ['Perpertium', 'hop the tunnel mouth past the estates', 'bring me 3 goat statues and I will show you the vault'],
+  ['Kiwi', 'races run the ring road at night', 'find me 3 golden bongs and the sport car is yours'],
 ];
+
+const GREETINGS = ['yo', 'sup', 'watch the lamps', 'stash got raided', 'need something?', 'keep it moving'];
 
 export function createNPCs({ scene, heightAt, addFollower }) {
   const npcs = [];
@@ -20,6 +24,23 @@ export function createNPCs({ scene, heightAt, addFollower }) {
     g.strokeStyle = color; g.lineWidth = 3; g.strokeRect(1, 1, 254, 62);
     g.fillStyle = color; g.font = '700 28px ui-sans-serif,sans-serif'; g.textAlign = 'center';
     g.fillText(name, 128, 43);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+
+  const bubbleSprite = (text) => {
+    const c = document.createElement('canvas');
+    c.width = 320; c.height = 96;
+    const g = c.getContext('2d');
+    g.fillStyle = 'rgba(6,10,12,.9)';
+    g.beginPath();
+    g.roundRect(4, 4, 312, 66, 16);
+    g.fill();
+    g.fillStyle = '#e9f3ec';
+    g.font = '600 30px ui-sans-serif,sans-serif';
+    g.textAlign = 'center';
+    g.fillText(text, 160, 47);
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
@@ -45,7 +66,7 @@ export function createNPCs({ scene, heightAt, addFollower }) {
 
     g.position.set(x, heightAt(x, z), z);
     scene.add(g);
-    const npc = { name, mesh: g, label, route, i: 0, wait: 1 + Math.random() * 2, yaw: 0, quest: null, talkStep: 0 };
+    const npc = { name, color, mesh: g, label, route, i: 0, wait: 1 + Math.random() * 2, yaw: 0, quest: null, talkStep: 0, bubbleT: null };
     npcs.push(npc);
     return npc;
   };
@@ -53,6 +74,8 @@ export function createNPCs({ scene, heightAt, addFollower }) {
   spawn(-13, 12, 'Wino87', '#e8b53c', [[-13, 12], [-13, -14]]);
   spawn(14, -6, 'Murphy', '#a06bff', [[14, -6], [15, 22]]);
   spawn(6, 34, 'LadyLotus', '#39ff9b', [[6, 34], [6, 12]]);
+  spawn(-16, -22, 'Perpertium', '#ff7a59', [[-16, -22], [-11, -30]]);
+  spawn(17, 40, 'Kiwi', '#7fd7ff', [[17, 40], [11, 30]]);
 
   addFollower?.(npcs);
 
@@ -72,7 +95,23 @@ export function createNPCs({ scene, heightAt, addFollower }) {
         n.yaw = Math.atan2(dx, dz);
       }
       n.mesh.position.y = heightAt(n.mesh.position.x, n.mesh.position.z);
-      n.mesh.rotation.y = n.yaw + Math.sin(performance.now() * 0.002 + n.mesh.position.x) * 0.05;
+      const t2 = performance.now() * 0.002;
+      if (near) {
+        n.mesh.rotation.y = Math.atan2(playerPos.x - n.mesh.position.x, playerPos.z - n.mesh.position.z);
+        n.mesh.position.y += Math.sin(t2 * 3) * 0.012;              // idle weight shift
+      } else {
+        n.mesh.rotation.y = n.yaw + Math.sin(t2 + n.mesh.position.x) * 0.16;
+        n.mesh.position.y += Math.abs(Math.sin(t2 * 1.6 + n.mesh.position.z)) * 0.03; // walking bob
+      }
+      if (near && !n.bubbleT) {
+        n.bubbleT = setTimeout(() => {
+          n.label.material.map = bubbleSprite(GREETINGS[(Math.random() * GREETINGS.length) | 0]);
+          n.greeting = true;
+          n.bubble = 2400;
+          setTimeout(() => { n.label.material.map = nameSprite(n.name, n.color); n.greeting = false; n.bubbleT = null; }, n.bubble);
+        }, 600);
+      }
+      if (!near && n.greeting) { n.label.material.map = nameSprite(n.name, n.color); n.greeting = false; }
       const face = n.mesh.position.distanceTo(playerPos);
       n.label.material.opacity = face < 12 ? 1 : 0;
       n.label.visible = face < 22;

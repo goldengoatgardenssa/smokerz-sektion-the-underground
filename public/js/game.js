@@ -6,6 +6,7 @@ import { loadCommunity, buildCommunity, OFFICIAL } from './community.js';
 import { blip, step, ambient } from '../audio/sfx.js';
 import { API, WS_URL } from './api.js';
 import { createNPCs } from './npcs.js';
+import { asphalt as texAsphalt, paving as texPaving } from './textures.js';
 const D = (id) => DISTRICTS.find((d) => d.id === id);
 
 /* ============================ SETUP ============================ */
@@ -419,8 +420,8 @@ billboard(0, 34, 0, ['TRAYS TREES', 'FOUNDER', 'KICK.COM/TRAYSTREES50'], '#e8b53
   }
 
   // lit windows stepped up the near buildings so the avenue reads at night
-  const winMat = new THREE.MeshBasicMaterial({ color: '#ffd98a', transparent: true, opacity: 0.5 });
-  const winMatCool = new THREE.MeshBasicMaterial({ color: '#9fd8ff', transparent: true, opacity: 0.4 });
+  const winMat = new THREE.MeshBasicMaterial({ color: '#ffd98a' });
+  const winMatCool = new THREE.MeshBasicMaterial({ color: '#9fd8ff' });
   for (const c of colliders) {
     const p = c.mesh.position;
     if (!p || Math.abs(p.x) > 26 || Math.abs(p.z) > 74) continue;
@@ -435,20 +436,57 @@ billboard(0, 34, 0, ['TRAYS TREES', 'FOUNDER', 'KICK.COM/TRAYSTREES50'], '#e8b53
         win.position.set(p.x - side * (c.w / 2 + 0.03), 2.6 + r * 2.7, p.z - c.d / 2 + 1.3 + k * 2.2);
         win.rotation.y = -side * Math.PI / 2;
         win.material = win.material.clone();
-        win.material.opacity = 0.25 + rnd() * 0.5;
+        win.material.color.offsetHSL(0, 0, (rnd() - 0.5) * 0.14);
         scene.add(win);
         const frame = new THREE.Mesh(new THREE.BoxGeometry(ww + 0.16, wh + 0.16, 0.06), new THREE.MeshStandardMaterial({ color: '#0d1114', roughness: 0.9 }));
         frame.position.set(p.x - side * (c.w / 2 + 0.005), 2.6 + r * 2.7, p.z - c.d / 2 + 1.3 + k * 2.2);
         scene.add(frame);
+
+    // ground floor: awning, door, ac unit
+    if (c.h > 5 && rnd() > 0.35) {
+      const awMat = new THREE.MeshStandardMaterial({ color: rnd() > 0.5 ? '#8c2f3f' : '#245c46', roughness: 0.95 });
+      const awning = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.14, 1.5), awMat);
+      awning.position.set(p.x - side * (c.w / 2 + 0.7), 2.9, p.z + c.d / 2 - 2.2);
+      awning.rotation.z = side * 0.14;
+      awning.castShadow = true;
+      scene.add(awning);
+      const valance = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.34, 0.08), awMat);
+      valance.position.set(p.x - side * (c.w / 2 + 1.42), 2.62, p.z + c.d / 2 - 2.2);
+      scene.add(valance);
+    }
+    if (rnd() > 0.5) {
+      const doorMat = new THREE.MeshStandardMaterial({ color: '#1b2024', roughness: 0.7, metalness: 0.3 });
+      const door = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.15, 0.1), doorMat);
+      door.position.set(p.x - side * (c.w / 2 + 0.02), 1.1, p.z - c.d / 2 + 3.4);
+      scene.add(door);
+      const handle = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 6), new THREE.MeshStandardMaterial({ color: '#d8b25a', metalness: 0.8, roughness: 0.3 }));
+      handle.position.set(p.x - side * (c.w / 2 + 0.1), 1.1, p.z - c.d / 2 + 3.9);
+      scene.add(handle);
+    }
+    if (c.h > 9 && rnd() > 0.45) {
+      const ac = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.52, 0.42), new THREE.MeshStandardMaterial({ color: '#8d959b', roughness: 0.8, metalness: 0.35 }));
+      ac.position.set(p.x - side * (c.w / 2 + 0.22), 4.6, p.z + c.d / 2 - 4.6);
+      ac.castShadow = true;
+      scene.add(ac);
+      const grille = new THREE.Mesh(new THREE.CircleGeometry(0.19, 10), new THREE.MeshStandardMaterial({ color: '#2b3238', roughness: 0.9 }));
+      grille.position.set(p.x - side * (c.w / 2 + 0.44), 4.6, p.z + c.d / 2 - 4.6);
+      grille.rotation.y = -side * Math.PI / 2;
+      scene.add(grille);
+    }
+    // roof parapet
+    const par = new THREE.Mesh(new THREE.BoxGeometry(c.w + 0.3, 0.42, c.d + 0.3), new THREE.MeshStandardMaterial({ color: '#3a4249', roughness: 0.95 }));
+    par.position.set(p.x, c.h + 0.2, p.z);
+    scene.add(par);
       }
     }
   }
 }
 
+
 /* ============================ PAVEMENT, CURBS, TREES ============================ */
 {
   const curbMat = new THREE.MeshStandardMaterial({ color: '#9aa2a8', roughness: 0.85 });
-  const walkMat = new THREE.MeshStandardMaterial({ color: '#5c646b', roughness: 0.95 });
+  const walkMat = new THREE.MeshStandardMaterial({ map: texPaving(), color: '#b9c0c6', roughness: 0.95 });
   const trunkMat = new THREE.MeshStandardMaterial({ color: '#4a3524', roughness: 1 });
   const leafA = new THREE.MeshStandardMaterial({ color: '#2f6b35', roughness: 1, flatShading: true });
   const leafB = new THREE.MeshStandardMaterial({ color: '#3f8a45', roughness: 1, flatShading: true });
@@ -465,7 +503,7 @@ billboard(0, 34, 0, ['TRAYS TREES', 'FOUNDER', 'KICK.COM/TRAYSTREES50'], '#e8b53
   }
 
   // zebra crossing + stop line at the plaza mouth
-  const asphalt = new THREE.Mesh(new THREE.PlaneGeometry(15, 150), new THREE.MeshStandardMaterial({ color: '#262b30', roughness: 0.98 }));
+  const asphalt = new THREE.Mesh(new THREE.PlaneGeometry(15, 150), new THREE.MeshStandardMaterial({ map: texAsphalt(), color: '#b9c0c6', roughness: 0.95 }));
   asphalt.rotation.x = -Math.PI / 2;
   asphalt.position.set(0, 0.015, -3);
   asphalt.receiveShadow = true;
@@ -707,38 +745,95 @@ const pantsMat = new THREE.MeshStandardMaterial({ color: '#2a3138', roughness: 0
 const shoeMat = new THREE.MeshStandardMaterial({ color: '#f2f4f0', roughness: 0.7 });
 const goldMatC = new THREE.MeshStandardMaterial({ color: '#e8b53c', metalness: 0.8, roughness: 0.3 });
 
-const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 0.7, 4, 10), bodyMat);
-torso.position.y = 1.05; torso.castShadow = true; rig.add(torso);
-const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 12), skinMat);
-head.position.y = 1.72; head.castShadow = true; rig.add(head);
-const legL = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.5, 3, 8), pantsMat);
-legL.position.set(-0.17, 0.42, 0); rig.add(legL);
-const legR = legL.clone(); legR.position.x = 0.17; rig.add(legR);
-const shoeL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.4), shoeMat);
-shoeL.position.set(-0.17, 0.1, 0.06); rig.add(shoeL);
-const shoeR = shoeL.clone(); shoeR.position.x = 0.17; rig.add(shoeR);
-const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.5, 3, 8), bodyMat);
-armL.position.set(-0.45, 1.15, 0); rig.add(armL);
-const armR = armL.clone(); armR.position.x = 0.45; rig.add(armR);
+function box(w, h, d, mat, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  return m;
+}
+const faceMat = new THREE.MeshStandardMaterial({ color: '#12161a', roughness: 0.55 });
+const soleMat = new THREE.MeshStandardMaterial({ color: '#c9cec7', roughness: 0.95 });
+const armMat = new THREE.MeshStandardMaterial({ color: '#0f7a4a', roughness: 0.85 });
+const metalSmall = new THREE.MeshStandardMaterial({ color: '#cfd6d0', metalness: 0.7, roughness: 0.35 });
+
+// torso: hoodie body, hood roll, chest pocket, drawstrings
+const torso = box(0.62, 0.74, 0.36, bodyMat, 0, 1.06, 0);
+rig.add(torso);
+rig.add(box(0.66, 0.13, 0.4, bodyMat, 0, 1.44, -0.01));      // hood roll
+rig.add(box(0.3, 0.16, 0.02, bodyMat, 0, 0.9, 0.185));        // pocket
+rig.add(box(0.05, 0.06, 0.34, pantsMat, 0, 0.7, 0));          // hem
+for (const sx of [-0.1, 0.1]) {
+  const string = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.16, 4), soleMat);
+  string.position.set(sx, 1.36, 0.19);
+  rig.add(string);
+}
+
+// head: cube with jaw, ears, eyes, brows, nose
+const head = box(0.46, 0.44, 0.42, skinMat, 0, 1.83, 0);
+rig.add(head);
+rig.add(box(0.4, 0.1, 0.38, skinMat, 0, 1.63, 0));            // jaw
+for (const sx of [-0.25, 0.25]) rig.add(box(0.05, 0.12, 0.1, skinMat, sx, 1.8, 0)); // ears
+for (const sx of [-0.1, 0.1]) {
+  rig.add(box(0.09, 0.07, 0.03, faceMat, sx, 1.87, 0.215));   // eyes
+  rig.add(box(0.11, 0.03, 0.02, pantsMat, sx, 1.94, 0.215));  // brows
+}
+rig.add(box(0.08, 0.09, 0.06, skinMat, 0, 1.78, 0.23));       // nose
+rig.add(box(0.18, 0.03, 0.02, faceMat, 0, 1.68, 0.215));      // mouth
+// hair cap under the hats
+rig.add(box(0.49, 0.12, 0.45, pantsMat, 0, 2.03, 0));
+
+// arms pivot at the shoulder, legs at the hip
+const armGeo = new THREE.BoxGeometry(0.16, 0.52, 0.18);
+armGeo.translate(0, -0.26, 0);
+const armL = new THREE.Mesh(armGeo, armMat);
+armL.position.set(-0.38, 1.4, 0); armL.castShadow = true; rig.add(armL);
+const armR = armL.clone(); armR.position.x = 0.38; rig.add(armR);
+rig.add(box(0.13, 0.14, 0.15, skinMat, -0.38, 0.86, 0.01));   // hands
+rig.add(box(0.13, 0.14, 0.15, skinMat, 0.38, 0.86, 0.01));
+rig.add(box(0.19, 0.12, 0.2, bodyMat, -0.38, 1.38, 0));      // shoulder caps
+rig.add(box(0.19, 0.12, 0.2, bodyMat, 0.38, 1.38, 0));
+
+const legGeo = new THREE.BoxGeometry(0.21, 0.52, 0.22);
+legGeo.translate(0, -0.26, 0);
+const legL = new THREE.Mesh(legGeo, pantsMat);
+legL.position.set(-0.16, 0.7, 0); legL.castShadow = true; rig.add(legL);
+const legR = legL.clone(); legR.position.x = 0.16; rig.add(legR);
+
+const shoeGeo = new THREE.BoxGeometry(0.24, 0.13, 0.42);
+const shoeL = new THREE.Mesh(shoeGeo, shoeMat);
+shoeL.position.set(-0.16, 0.07, 0.06); shoeL.castShadow = true; rig.add(shoeL);
+const shoeR = shoeL.clone(); shoeR.position.x = 0.16; rig.add(shoeR);
+rig.add(box(0.25, 0.05, 0.44, soleMat, -0.16, 0.025, 0.06));  // soles
+rig.add(box(0.25, 0.05, 0.44, soleMat, 0.16, 0.025, 0.06));
+for (const sx of [-0.16, 0.16]) {
+  for (let i = 0; i < 3; i++) rig.add(box(0.16, 0.02, 0.02, metalSmall, sx, 0.13, 0.12 + i * 0.07)); // laces
+}
 
 const hatGroup = new THREE.Group();
-hatGroup.position.y = 1.95;
-const capMesh = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.16, 0.5), bodyMat);
+hatGroup.position.y = 2.12;
+const capMesh = box(0.52, 0.17, 0.5, bodyMat, 0, 0.02, 0);
+capMesh.add(box(0.5, 0.06, 0.26, bodyMat, 0, -0.02, 0.32));
 const beanieMesh = new THREE.Mesh(new THREE.SphereGeometry(0.31, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), pantsMat);
-beanieMesh.position.y = 0.02;
+beanieMesh.position.y = -0.04; beanieMesh.castShadow = true;
 const crownMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.16, 6), goldMatC);
 const hornL = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.04, 6, 12, Math.PI), goldMatC);
-hornL.position.set(-0.2, 0.04, 0); hornL.rotation.set(Math.PI / 2, 0, 0.5);
+hornL.position.set(-0.2, 0.06, 0); hornL.rotation.set(Math.PI / 2, 0, 0.5);
 const hornR = hornL.clone(); hornR.position.x = 0.2; hornR.rotation.z = -0.5;
 hatGroup.add(capMesh, beanieMesh, crownMesh, hornL, hornR);
 rig.add(hatGroup);
 
 const chain = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.035, 6, 14), goldMatC);
-chain.position.set(0, 1.42, 0.02); chain.rotation.x = Math.PI / 2.4; rig.add(chain);
-const glasses = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.11, 0.06), new THREE.MeshStandardMaterial({ color: '#0b0e10', roughness: 0.3, metalness: 0.6 }));
-glasses.position.set(0, 1.74, 0.27); rig.add(glasses);
-const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.46, 0.2), new THREE.MeshStandardMaterial({ color: '#5a3f2c', roughness: 0.95 }));
-backpack.position.set(0, 1.12, -0.33); rig.add(backpack);
+chain.position.set(0, 1.42, 0.06); chain.rotation.x = Math.PI / 2.4; rig.add(chain);
+const glasses = box(0.42, 0.12, 0.06, faceMat, 0, 1.87, 0.22);
+glasses.add(box(0.02, 0.02, 0.06, metalSmall, -0.21, 0, 0));
+glasses.add(box(0.02, 0.02, 0.06, metalSmall, 0.21, 0, 0));
+rig.add(glasses);
+const packMat = new THREE.MeshStandardMaterial({ color: '#5a3f2c', roughness: 0.95 });
+const backpack = box(0.42, 0.46, 0.22, packMat, 0, 1.14, -0.28);
+backpack.add(box(0.3, 0.12, 0.04, packMat, 0, 0.1, 0.06));
+backpack.add(box(0.44, 0.05, 0.06, goldMatC, 0, -0.1, 0.04));
+rig.add(backpack);
+for (const sx of [-0.16, 0.16]) rig.add(box(0.06, 0.4, 0.04, packMat, sx, 1.2, 0.16)); // straps
 
 rig.position.set(0, 0, 18);
 scene.add(rig);
@@ -746,6 +841,7 @@ scene.add(rig);
 function applyCosmetics() {
   const c = state.cosmetics;
   bodyMat.color.set(c.hoodie || '#39ff9b');
+  armMat.color.set(c.hoodie || '#39ff9b').multiplyScalar(0.55);
   pantsMat.color.set(c.pants || '#2a3138');
   shoeMat.color.set(c.sneakers || '#f2f4f0');
   chain.visible = Boolean(c.chain);
@@ -1254,8 +1350,9 @@ function talkTo(npc) {
   btn.classList.toggle('hidden', !done || !!npc.quest);
   btn.onclick = () => {
     if (npc.quest) return;
-    const family = npc.name === 'Wino87' ? ['bong_mini', 'bong_gold', 'bong_legend'] : npc.name === 'Murphy' ? ['goat'] : ['seeds', 'seeds_gold'];
-    npc.quest = { family, label: npc.name === 'Wino87' ? 'bongs' : npc.name === 'Murphy' ? 'goat statues' : 'seed packets', need: 3, got: 0 };
+    const family = npc.name === 'Wino87' ? ['bong_mini', 'bong_gold', 'bong_legend'] : npc.name === 'Kiwi' ? ['bong_gold'] : ['Murphy', 'Perpertium'].includes(npc.name) ? ['goat'] : ['seeds', 'seeds_gold'];
+    const label = npc.name === 'Kiwi' ? 'golden bongs' : npc.name === 'Wino87' ? 'bongs' : ['Murphy', 'Perpertium'].includes(npc.name) ? 'goat statues' : 'seed packets';
+    npc.quest = { family, label, need: 3, got: 0 };
     toast(`${npc.name} wants 3 ${npc.quest.label}`);
     npcBox.classList.add('hidden');
     state.playing = true;
