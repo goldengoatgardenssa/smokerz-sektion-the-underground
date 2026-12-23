@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SEKTION ADMIN</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  body{overflow:auto}
+  main{max-width:760px;margin:0 auto;padding:22px}
+  h1{font-size:18px;letter-spacing:.2em;margin:0 0 4px}
+  h2{font-size:10px;letter-spacing:.3em;color:var(--gold);margin:22px 0 8px}
+  .grid{display:grid;gap:8px;grid-template-columns:1fr 1fr}
+  .grid .wide{grid-column:1 / -1}
+  input,textarea,select{width:100%;padding:9px;background:#0b0e11;border:1px solid var(--line);color:var(--ink);font:inherit;border-radius:3px}
+  textarea{min-height:70px}
+  .row{display:flex;gap:8px;align-items:center}
+  .card{border:1px solid var(--line);padding:10px;margin-bottom:8px;border-radius:3px;display:flex;gap:10px;align-items:center}
+  .dot{width:9px;height:9px;border-radius:50%;background:#2a3530}.dot.on{background:#ff5e5b;box-shadow:0 0 8px #ff5e5b}
+  .mut{color:var(--dim);font-size:11px}
+</style>
+</head>
+<body>
+<main>
+  <h1>SEKTION ADMIN</h1>
+  <p class="mut">Everything here writes to the database — no rebuild.</p>
+  <label class="field">admin key <input id="key" placeholder="smoke"></label>
+
+  <h2>ADD / EDIT CREATOR</h2>
+  <div class="grid">
+    <input id="name" placeholder="display name">
+    <input id="role" placeholder="role (CREATOR / FOUNDER / ARTIST)">
+    <input id="kick" class="wide" placeholder="kick url">
+    <input id="discord" class="wide" placeholder="discord invite url">
+    <input id="social" class="wide" placeholder="other social url">
+    <input id="color" placeholder="accent #39ff9b">
+    <input id="hangout" placeholder="hangout label">
+    <textarea id="bio" class="wide" placeholder="bio"></textarea>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button class="primary" id="save">save creator</button>
+    <span class="mut" id="note"></span>
+  </div>
+
+  <h2>CREATORS</h2>
+  <div id="list"></div>
+
+  <h2>ANNOUNCEMENT</h2>
+  <input id="aTitle" placeholder="title" style="margin-bottom:8px">
+  <textarea id="aBody" placeholder="body"></textarea>
+  <div class="row" style="margin-top:8px"><button class="primary" id="postA">post</button></div>
+  <div id="alist" style="margin-top:10px"></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const key = () => localStorage.getItem('adm') || $('key').value.trim();
+$('key').value = localStorage.getItem('adm') || '';
+$('key').oninput = () => localStorage.setItem('adm', $('key').value.trim());
+const note = (t) => ($('note').textContent = t);
+
+$('save').onclick = async () => {
+  const body = {
+    name: $('name').value.trim(), role: $('role').value.trim(), bio: $('bio').value.trim(),
+    kick: $('kick').value.trim(), discord: $('discord').value.trim(), social: $('social').value.trim(),
+    color: $('color').value.trim(), hangout: $('hangout').value.trim(),
+  };
+  if (!body.name) return note('name required');
+  const r = await fetch('/api/creators', { method: 'POST', headers: { 'content-type': 'application/json', 'x-admin-key': key() }, body: JSON.stringify(body) });
+  note(r.ok ? 'saved' : 'failed — check key');
+  load();
+};
+
+$('postA').onclick = async () => {
+  const r = await fetch('/api/announcements', { method: 'POST', headers: { 'content-type': 'application/json', 'x-admin-key': key() }, body: JSON.stringify({ title: $('aTitle').value, body: $('aBody').value }) });
+  note(r.ok ? 'posted' : 'failed');
+  $('aTitle').value = $('aBody').value = '';
+  load();
+};
+
+async function load() {
+  const cs = await fetch('/api/creators').then((r) => r.json()).catch(() => []);
+  $('list').innerHTML = cs.map((c) => `<div class="card"><span class="dot ${c.live ? 'on' : ''}"></span>
+    <div style="flex:1"><b>${c.name}</b> <span class="mut">${c.role}</span><div class="mut">${c.kick || c.discord || ''}</div></div>
+    <button data-live="${c.slug}" data-on="${c.live ? 1 : 0}">${c.live ? 'live off' : 'live on'}</button>
+    <button data-edit="${c.slug}">edit</button>
+    <button data-del="${c.slug}">del</button></div>`).join('') || '<p class="mut">none yet</p>';
+  const as = await fetch('/api/announcements').then((r) => r.json()).catch(() => []);
+  $('alist').innerHTML = as.map((a) => `<div class="card"><div style="flex:1"><b>${a.title}</b><div class="mut">${a.body || ''}</div></div><button data-adel="${a.id}">del</button></div>`).join('');
+}
+document.addEventListener('click', async (e) => {
+  const d = e.target.dataset;
+  if (d.live) await fetch('/api/creators/' + d.live + '/live', { method: 'POST', headers: { 'content-type': 'application/json', 'x-admin-key': key() }, body: JSON.stringify({ live: !Number(d.on) }) });
+  if (d.del) await fetch('/api/creators/' + d.del, { method: 'DELETE', headers: { 'x-admin-key': key() } });
+  if (d.adel) await fetch('/api/announcements/' + d.adel, { method: 'DELETE', headers: { 'x-admin-key': key() } });
+  if (d.edit) {
+    const c = (await fetch('/api/creators').then((r) => r.json())).find((x) => x.slug === d.edit);
+    if (c) for (const k of ['name', 'role', 'kick', 'discord', 'social', 'color', 'hangout', 'bio']) $(k).value = c[k] || '';
+  }
+  if (d.live || d.del || d.adel) load();
+});
+load();
+</script>
+</body>
+</html>

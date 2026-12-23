@@ -1,0 +1,317 @@
+import express from 'express';
+import { createServer } from 'node:http';
+import { WebSocketServer } from 'ws';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { writeFileSync, existsSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dir = dirname(fileURLToPath(import.meta.url));
+const PORT = Number(process.env.PORT || 3400);
+mkdirSync(join(__dir, 'data'), { recursive: true });
+
+const db = new DatabaseSync(join(__dir, 'data', 'world.db'));
+db.exec(`
+PRAGMA journal_mode=WAL;
+CREATE TABLE IF NOT EXISTS players (
+  id TEXT PRIMARY KEY, name TEXT, x REAL, y REAL, z REAL, cosmetics TEXT,
+  collected TEXT, inventory TEXT, missions TEXT, blocks TEXT, buds INTEGER DEFAULT 0,
+  updated INTEGER
+);
+CREATE TABLE IF NOT EXISTS finds (id INTEGER PRIMARY KEY AUTOINCREMENT, player TEXT, item TEXT, ts INTEGER);
+CREATE TABLE IF NOT EXISTS creators (
+  image TEXT, featured INTEGER DEFAULT 0, billboard TEXT,
+  slug TEXT PRIMARY KEY, name TEXT, role TEXT DEFAULT 'CREATOR', bio TEXT, kick TEXT, discord TEXT,
+  social TEXT, color TEXT DEFAULT '#39ff9b', outfit TEXT, hangout TEXT, live INTEGER DEFAULT 0, sort INTEGER DEFAULT 100
+);
+CREATE TABLE IF NOT EXISTS events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, body TEXT, starts INTEGER, x REAL, z REAL, ts INTEGER
+);
+CREATE TABLE IF NOT EXISTS hunt_custom (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT, x REAL, z REAL, note TEXT, ts INTEGER
+);
+CREATE TABLE IF NOT EXISTS friends (
+  player TEXT, friend TEXT, ts INTEGER, PRIMARY KEY (player, friend)
+);
+CREATE TABLE IF NOT EXISTS announcements (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, body TEXT, ts INTEGER, pinned INTEGER DEFAULT 0);
+`);
+
+const app = express();
+app.use(express.json({ limit: '512kb' }));
+app.use(express.static(join(__dir, 'public')));
+app.use('/vendor/three', express.static(join(__dir, 'node_modules', 'three', 'build')));
+
+for (const sql of [
+  'ALTER TABLE creators ADD COLUMN image TEXT',
+  'ALTER TABLE creators ADD COLUMN featured INTEGER DEFAULT 0',
+  'ALTER TABLE creators ADD COLUMN billboard TEXT',
+]) { try { db.exec(sql); } catch {} }
+
+const clean = (s, n) => String(s || '').slice(0, n);
+
+app.post('/api/save', (req, res) => {
+  const b = req.body || {};
+  const id = clean(b.id, 40) || 'anon';
+  db.prepare(
+    `INSERT INTO players (id, name, x, y, z, cosmetics, collected, inventory, missions, blocks, buds, updated)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET name=excluded.name, x=excluded.x, y=excluded.y, z=excluded.z,
+       cosmetics=excluded.cosmetics, collected=excluded.collected, inventory=excluded.inventory,
+       missions=excluded.missions, blocks=excluded.blocks, buds=excluded.buds, updated=excluded.updated`
+  ).run(
+    id, clean(b.name, 24), Number(b.x) || 0, Number(b.y) || 0, Number(b.z) || 0,
+    JSON.stringify(b.cosmetics || {}).slice(0, 800),
+    JSON.stringify(b.collected || []).slice(0, 8000),
+    JSON.stringify(b.inventory || {}).slice(0, 2000),
+    JSON.stringify(b.missions || {}).slice(0, 2000),
+    JSON.stringify(b.blocks || []).slice(0, 200000),
+    Number(b.buds) || 0, Date.now()
+  );
+  res.json({ ok: true });
+});
+
+app.get('/api/load/:id', (req, res) => {
+  const row = db.prepare('SELECT * FROM players WHERE id = ?').get(clean(req.params.id, 40));
+  if (!row) return res.json({ found: false });
+  const parse = (v, f) => { try { return JSON.parse(v); } catch { return f; } };
+  res.json({
+    found: true, name: row.name, x: row.x, y: row.y, z: row.z, buds: row.buds,
+    cosmetics: parse(row.cosmetics, {}), collected: parse(row.collected, []),
+    inventory: parse(row.inventory, {}), missions: parse(row.missions, {}), blocks: parse(row.blocks, []),
+  });
+});
+
+app.post('/api/find', (req, res) => {
+  db.prepare('INSERT INTO finds (player, item, ts) VALUES (?, ?, ?)').run(clean(req.body?.player, 24), clean(req.body?.item, 40), Date.now());
+  res.json({ ok: true });
+});
+
+app.get('/api/players', (_req, res) => {
+  const rows = db.prepare('SELECT name, x, y, z, cosmetics FROM players ORDER BY updated DESC LIMIT 25').all();
+  res.json(rows.map((r) => ({ ...r, cosmetics: (() => { try { return JSON.parse(r.cosmetics); } catch { return {}; } })() })));
+});
+
+app.get('/api/leaderboard', (_req, res) => {
+  const rows = db.prepare("SELECT name, buds, json_array_length(collected) AS finds FROM players WHERE name != '' ORDER BY finds DESC, buds DESC LIMIT 10").all();
+  res.json(rows);
+});
+
+/* ---------------- creators + announcements ---------------- */
+const ADMIN_PASS = (process.env.ADMIN_PASS || process.env.ADMIN_KEY || 'smoke').trim();
+const SECRET = process.env.SESSION_SECRET || randomBytes(16).toString('hex');
+const sessions = new Set();
+const cookieOf = (req) => (String(req.headers.cookie || '').match(/(?:^|; )adm=([^;]+)/) || [])[1] || '';
+
+function sign(v) { return createHmac('sha256', SECRET).update(v).digest('hex').slice(0, 32); }
+function issueSession(res) {
+  const raw = randomBytes(12).toString('hex');
+  sessions.add(raw);
+  res.set('set-cookie', `adm=${raw}.${sign(raw)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=604800`);
+}
+const adminOk = (req) => {
+  const c = cookieOf(req);
+  const [raw, mac] = c.split('.');
+  if (raw && mac && sessions.has(raw) && timingSafeEqual(Buffer.from(sign(raw)), Buffer.from(mac))) return true;
+  const key = String(req.headers['x-admin-key'] || req.query.key || '');
+  if (key && key === ADMIN_PASS) return true;
+  return false;
+};
+
+app.post('/api/admin/login', (req, res) => {
+  if (String(req.body?.pass || '') !== ADMIN_PASS) return res.status(401).json({ error: 'bad password' });
+  issueSession(res);
+  res.json({ ok: true });
+});
+app.get('/api/admin/me', (req, res) => res.json({ admin: adminOk(req) }));
+app.post('/api/admin/logout', (req, res) => {
+  const [raw] = cookieOf(req).split('.');
+  sessions.delete(raw);
+  res.set('set-cookie', 'adm=; Max-Age=0; Path=/');
+  res.json({ ok: true });
+});
+
+// uploads
+mkdirSync(join(__dir, 'data', 'uploads'), { recursive: true });
+app.use('/uploads', express.static(join(__dir, 'data', 'uploads')));
+app.post('/api/admin/upload', (req, res) => {
+  if (!adminOk(req)) return res.status(401).json({ error: 'admin only' });
+  const m = /^data:image\/(png|jpe?g|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.data || ''));
+  if (!m) return res.status(400).json({ error: 'png/jpg/webp base64 required' });
+  const buf = Buffer.from(m[2], 'base64');
+  if (buf.length > 1_500_000) return res.status(400).json({ error: 'too big (1.5mb max)' });
+  const name = `${Date.now().toString(36)}-${randomBytes(4).toString('hex')}.${m[1] === 'jpg' ? 'jpg' : m[1]}`;
+  writeFileSync(join(__dir, 'data', 'uploads', name), buf);
+  res.json({ ok: true, url: `/uploads/${name}` });
+});
+
+// events
+app.get('/api/events', (_req, res) => res.json(db.prepare('SELECT * FROM events ORDER BY starts ASC LIMIT 20').all()));
+app.post('/api/events', (req, res) => {
+  if (!adminOk(req)) return res.status(401).json({ error: 'admin only' });
+  const b = req.body || {};
+  if (!b.title) return res.status(400).json({ error: 'title required' });
+  db.prepare('INSERT INTO events (title, body, starts, x, z, ts) VALUES (?,?,?,?,?,?)')
+    .run(clean(b.title, 90), clean(b.body, 400), Number(b.starts) || 0, Number(b.x) || 0, Number(b.z) || 0, Date.now());
+  res.json({ ok: true });
+});
+app.delete('/api/events/:id', (req, res) => {
+  if (!adminOk(req)) return res.status(401).json({ error: 'admin only' });
+  db.prepare('DELETE FROM events WHERE id = ?').run(Number(req.params.id));
+  res.json({ ok: true });
+});
+
+// custom collectible spawns + featured
+app.get('/api/hunt/custom', (_req, res) => res.json(db.prepare('SELECT * FROM hunt_custom ORDER BY id DESC LIMIT 100').all()));
+app.post('/api/hunt/custom', (req, res) => {
+  if (!adminOk(req)) return res.status(401).json({ error: 'admin only' });
+  const b = req.body || {};
+  if (!b.type) return res.status(400).json({ error: 'type required' });
+  db.prepare('INSERT INTO hunt_custom (type, x, z, note, ts) VALUES (?,?,?,?,?)')
+    .run(clean(b.type, 24), Number(b.x) || 0, Number(b.z) || 0, clean(b.note, 120), Date.now());
+  res.json({ ok: true });
+});
+app.delete('/api/hunt/custom/:id', (req, res) => {
+  if (!adminOk(req)) return res.status(401).json({ error: 'admin only' });
+  db.prepare('DELETE FROM hunt_custom WHERE id = ?').run(Number(req.params.id));
+  res.json({ ok: true });
+});
+app.post('/api/creators/:slug/featured', (req, res) => {
+  if (!adminOk(req)) return res.status(401).json({ error: 'admin only' });
+  db.prepare('UPDATE creators SET featured = ? WHERE slug = ?').run(req.body?.on ? 1 : 0, clean(req.params.slug, 40));
+  res.json({ ok: true });
+});
+const slugify = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+
+app.get('/api/creators', (_req, res) => {
+  res.json(db.prepare('SELECT * FROM creators ORDER BY sort, name').all());
+});
+
+app.get('/api/announcements', (_req, res) => {
+  res.json(db.prepare('SELECT * FROM announcements ORDER BY pinned DESC, ts DESC LIMIT 20').all());
+});
+
+app.post('/api/creators', (req, res) => {
+  if (!adminOk(req)) return res.status(401).json({ error: 'bad admin key' });
+  const b = req.body || {};
+  if (!b.name) return res.status(400).json({ error: 'name required' });
+  const slug = slugify(b.slug || b.name);
+  const row = {
+    slug, name: clean(b.name, 40), role: clean(b.role, 20) || 'CREATOR', bio: clean(b.bio, 400),
+    kick: clean(b.kick, 160), discord: clean(b.discord, 160), social: clean(b.social, 160),
+    color: clean(b.color, 12) || '#39ff9b',
+    outfit: JSON.stringify(b.outfit || {}).slice(0, 600), hangout: clean(b.hangout, 80),
+    live: b.live ? 1 : 0, sort: Number(b.sort) || 100, image: clean(b.image, 200),
+    featured: b.featured ? 1 : 0, billboard: clean(b.billboard, 140),
+  };
+  db.prepare(`INSERT INTO creators (slug,name,role,bio,kick,discord,social,color,outfit,hangout,live,sort,image,featured,billboard)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+    ON CONFLICT(slug) DO UPDATE SET name=excluded.name, role=excluded.role, bio=excluded.bio, kick=excluded.kick,
+      discord=excluded.discord, social=excluded.social, color=excluded.color, outfit=excluded.outfit,
+      hangout=excluded.hangout, live=excluded.live, sort=excluded.sort, image=excluded.image,
+      featured=excluded.featured, billboard=excluded.billboard`)
+    .run(row.slug, row.name, row.role, row.bio, row.kick, row.discord, row.social, row.color, row.outfit, row.hangout, row.live, row.sort, row.image, row.featured, row.billboard);
+  res.json({ ok: true, slug });
+});
+
+app.delete('/api/creators/:slug', (req, res) => {
+  if (!adminOk(req)) return res.status(401).json({ error: 'bad admin key' });
+  db.prepare('DELETE FROM creators WHERE slug = ?').run(clean(req.params.slug, 40));
+  res.json({ ok: true });
+});
+
+app.post('/api/creators/:slug/live', (req, res) => {
+  if (!adminOk(req)) return res.status(401).json({ error: 'bad admin key' });
+  db.prepare('UPDATE creators SET live = ? WHERE slug = ?').run(req.body?.live ? 1 : 0, clean(req.params.slug, 40));
+  res.json({ ok: true });
+});
+
+app.post('/api/announcements', (req, res) => {
+  if (!adminOk(req)) return res.status(401).json({ error: 'bad admin key' });
+  const b = req.body || {};
+  if (!b.title) return res.status(400).json({ error: 'title required' });
+  db.prepare('INSERT INTO announcements (title, body, ts, pinned) VALUES (?,?,?,?)')
+    .run(clean(b.title, 90), clean(b.body, 600), Date.now(), b.pinned ? 1 : 0);
+  res.json({ ok: true });
+});
+
+app.delete('/api/announcements/:id', (req, res) => {
+  if (!adminOk(req)) return res.status(401).json({ error: 'bad admin key' });
+  db.prepare('DELETE FROM announcements WHERE id = ?').run(Number(req.params.id));
+  res.json({ ok: true });
+});
+
+/* seed the real, supplied links only */
+{
+  const seed = [
+    { slug: 'traystrees50', name: 'Traystrees50', role: 'FOUNDER', bio: 'Founder of the Sektion. Runs the underground.', kick: 'https://kick.com/traystrees50', discord: 'https://discord.gg/TvJe6BV7ge', color: '#39ff9b', sort: 1 },
+    { slug: 'moonbootmurphy', name: 'MoonbootMurphy', role: 'CREATOR', bio: 'Sektion crew.', kick: 'https://kick.com/moonbootmurpy', discord: '', color: '#a06bff', sort: 10 },
+    { slug: 'wino87', name: 'Wino87', role: 'CREATOR', bio: 'Sektion crew.', kick: 'https://kick.com/wino87', discord: 'https://discord.gg/8gD8Fd8Zbw', color: '#e8b53c', sort: 11 },
+    { slug: 'perpertium', name: 'Perpertium', role: 'CREATOR', bio: 'Players Edge.', kick: 'https://kick.com/perpertium', discord: 'https://discord.gg/t4hm7uYP2R', color: '#7fd7ff', sort: 12 },
+    { slug: 'ladylotus', name: 'LadyLotus', role: 'CREATOR', bio: 'Sektion crew.', kick: '', discord: 'https://discord.gg/ladylotus', color: '#ff9ecb', sort: 13 },
+  ];
+  const ins = db.prepare(`INSERT INTO creators (slug,name,role,bio,kick,discord,color,sort) VALUES (?,?,?,?,?,?,?,?)
+    ON CONFLICT(slug) DO NOTHING`);
+  for (const c of seed) ins.run(c.slug, c.name, c.role, c.bio, c.kick, c.discord, c.color, c.sort);
+  db.prepare('INSERT INTO announcements (title, body, ts, pinned) VALUES (?,?,?,1)')
+    .run('Season 1 is live', 'The Underground is open. Hunt, build, drive. Welcome code SELFMADE.', Date.now());
+}
+
+/* ---------------- friends ---------------- */
+app.get('/api/friends/:id', (req, res) => {
+  res.json(db.prepare('SELECT friend FROM friends WHERE player = ?').all(clean(req.params.id, 40)).map((r) => r.friend));
+});
+app.post('/api/friends', (req, res) => {
+  const p = clean(req.body?.player, 40), f = clean(req.body?.friend, 40);
+  if (!p || !f) return res.status(400).json({ error: 'player+friend required' });
+  if (req.body?.on) db.prepare('INSERT OR IGNORE INTO friends (player, friend, ts) VALUES (?,?,?)').run(p, f, Date.now());
+  else db.prepare('DELETE FROM friends WHERE player = ? AND friend = ?').run(p, f);
+  res.json({ ok: true });
+});
+
+/* ---------------- realtime ---------------- */
+const server = createServer(app);
+const wss = new WebSocketServer({ server, path: '/ws' });
+const live = new Map();
+
+wss.on('connection', (ws) => {
+  ws.state = { id: '', name: 'guest', x: 0, y: 0, z: 0, yaw: 0, color: '#39ff9b' };
+  live.set(ws, ws.state);
+  ws.send(JSON.stringify({ t: 'welcome', count: live.size }));
+
+  ws.on('message', (raw) => {
+    let m;
+    try { m = JSON.parse(raw.toString().slice(0, 2000)); } catch { return; }
+    if (m.t === 'hi') {
+      ws.state.id = clean(m.id, 40);
+      ws.state.name = clean(m.name, 20) || 'guest';
+      ws.state.color = clean(m.color, 12) || '#39ff9b';
+      ws.state.x = Number(m.x) || 0; ws.state.z = Number(m.z) || 0;
+    } else if (m.t === 'pos') {
+      ws.state.x = Number(m.x) || 0; ws.state.y = Number(m.y) || 0;
+      ws.state.z = Number(m.z) || 0; ws.state.yaw = Number(m.yaw) || 0;
+    } else if (m.t === 'chat') {
+      const text = clean(m.text, 160).replace(/[<>]/g, '');
+      if (!text) return;
+      const now = Date.now();
+      if (now - (ws.lastChat || 0) < 900) return;
+      ws.lastChat = now;
+      broadcast({ t: 'chat', name: ws.state.name, text, ts: now });
+    }
+  });
+  ws.on('close', () => live.delete(ws));
+  ws.on('error', () => live.delete(ws));
+});
+
+function broadcast(obj) {
+  const data = JSON.stringify(obj);
+  for (const ws of live.keys()) if (ws.readyState === 1) ws.send(data);
+}
+
+setInterval(() => {
+  const people = [...live.values()].filter((s) => s.id).map((s) => ({ id: s.id, name: s.name, x: s.x, y: s.y, z: s.z, yaw: s.yaw, color: s.color }));
+  broadcast({ t: 'peers', n: live.size, people });
+}, 140);
+
+server.listen(PORT, () => console.log(`[underground] http://localhost:${PORT}  · realtime on /ws`));

@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>SMOKERZ SEKTION: THE UNDERGROUND</title>
+<link rel="icon" href="assets/crest.svg">
+<link rel="stylesheet" href="style.css">
+<script>window.__errs=[];addEventListener('error',e=>__errs.push(String(e.message)+' @'+e.filename+':'+e.lineno));addEventListener('unhandledrejection',e=>__errs.push('rej:'+String(e.reason)));</script>
+</head>
+<body>
+<div id="app">
+  <canvas id="view"></canvas>
+  <div id="grain"></div>
+  <div id="vignette"></div>
+  <div id="smokeOverlay"><i></i><i></i><i></i></div>
+
+  <header id="hud" class="hidden">
+    <div class="brand"><img src="assets/crest.svg" alt=""><span>SMOKERZ<b>SEKTION</b></span></div>
+    <div class="stat"><b id="buds">0</b><i>buds earned</i></div>
+    <div class="stat"><b id="finds">0</b><i>found / 40</i></div>
+    <div class="stat"><b id="online">1</b><i>online</i></div>
+    <div class="stat" id="missionWrap"><b id="missionStep">1</b><i id="missionText">find the HQ</i></div>
+    <div class="stat"><b id="lvl">1</b><i>x <span id="xpTxt">0</span></i><div id="xpBar"><i></i></div></div>
+    <div class="stat"><b id="clock">--:--</b><i>world time</i></div>
+    <div class="spacer"></div>
+    <button id="btnCraft" class="ghost">craft</button>
+    <button id="btnBuild" class="ghost">build</button>
+    <button id="btnBook" class="ghost">book</button>
+    <button id="btnJournal" class="ghost">missions</button>
+    <button id="btnWeather" class="ghost">rain</button>
+    <button id="btnMenu" class="ghost">menu</button>
+  </header>
+
+  <div id="prompt" class="hidden"></div>
+  <div id="chatLog"></div>
+  <input id="chatInput" maxlength="160" placeholder="say something… (Enter)" class="hidden">
+  <div id="hotbar" class="hidden"></div>
+
+  <div id="mobile" class="hidden">
+    <div id="stick"><div id="knob"></div></div>
+    <div class="btns">
+      <button data-act="jump" aria-label="jump">⤒</button>
+      <button data-act="use" aria-label="interact">E</button>
+      <button data-act="car" aria-label="vehicle">⛟</button>
+      <button data-act="build" aria-label="build">▣</button>
+      <button data-act="sprint" aria-label="sprint">»</button>
+      <button data-act="crouch" aria-label="crouch">⌄</button>
+      <button data-act="cam" aria-label="camera">◉</button>
+    </div>
+  </div>
+
+  <section id="menu" class="screen cover">
+    <div class="cover-art"><img src="assets/hero.png" alt=""><span class="art-rule"></span></div>
+    <span class="art-mark">SEKTION</span>
+    <div class="cover-shade"></div>
+    <div class="cover-inner">
+      <div class="lockup">
+        <img class="logo" src="assets/logo.svg" alt="Smokerz Sektion">
+        <p class="tagline">ENTER THE SEKTION · BUILD YOUR WORLD<br>FIND YOUR LEGACY</p>
+      </div>
+      <div class="panel enter">
+        <label class="field">handle <input id="name" maxlength="16" placeholder="your name"></label>
+        <div class="row">
+          <div class="swatches" id="colors"></div>
+          <div class="hats" id="hats"></div>
+        </div>
+        <button id="play" class="primary">ENTER THE UNDERGROUND</button>
+        <p class="save" id="saveNote"></p>
+        <div class="cta">
+          <button id="ctaDiscord" class="primary">JOIN DISCORD</button>
+          <button id="ctaWatch" class="ghost">WATCH TRAYSTREES50</button>
+          <button id="ctaPeople" class="ghost">MEET THE COMMUNITY</button>
+          <button id="ctaStreamers" class="ghost">MEET THE STREAMERS</button>
+        </div>
+        <div class="links">
+          <a href="https://discord.gg/TvJe6BV7ge" target="_blank" rel="noreferrer">Discord</a>
+          <a href="https://kick.com/traystrees50" target="_blank" rel="noreferrer">Kick</a>
+          <a href="/api/leaderboard" target="_blank" rel="noreferrer">Leaderboard</a>
+        </div>
+        <div class="crew">
+          <span>crew</span><b>MoonbootMurphy</b><b>Wino87</b><b>Perpertium</b><b>LadyLotus</b>
+        </div>
+      </div>
+    </div>
+    <div class="founder">
+      <span>founder</span><b>Traystrees50</b><span class="dot"></span>
+      <span>community</span><b>SELFMADE</b><span class="dot"></span>
+      <span>code</span><b class="code">SELFMADE</b>
+    </div>
+  </section>
+
+  <section id="craftPanel" class="screen hidden">
+    <div class="panel small">
+      <h2>WORKBENCH</h2>
+      <div id="recipes"></div>
+      <h2>PACK</h2>
+      <div id="inv"></div>
+      <button class="ghost" id="closeCraft">close</button>
+    </div>
+  </section>
+
+  <section id="pause" class="screen hidden">
+    <div class="panel small">
+      <h2>SEKTION PAUSED</h2>
+      <button class="primary" id="resume">resume</button>
+      <button class="ghost" id="openWardrobe">wardrobe</button>
+      <button class="ghost" id="saveNow">save progress</button>
+      <button class="ghost" id="toMenu">back to title</button>
+      <p class="save" id="pauseNote"></p>
+    </div>
+  </section>
+
+  <section id="community" class="screen hidden">
+    <div class="panel">
+      <h2 id="comTitle">COMMUNITY</h2>
+      <div id="newsList"></div>
+      <div id="peopleList"></div>
+      <button class="ghost" id="closeCommunity">close</button>
+    </div>
+  </section>
+
+  <section id="profile" class="screen hidden">
+    <div class="panel small">
+      <h2 id="pName">—</h2>
+      <p class="save" id="pRole"></p>
+      <p id="pBio" style="color:var(--dim);font-size:12px"></p>
+      <div id="pLinks" class="cta"></div>
+      <button class="ghost" id="closeProfile">back</button>
+    </div>
+  </section>
+
+  <section id="journal" class="screen hidden">
+    <div class="panel">
+      <h2>MISSION JOURNAL</h2>
+      <p class="save" id="jTrack"></p>
+      <div id="jList"></div>
+      <h2>STATISTICS</h2>
+      <div id="jStats"></div>
+      <button class="ghost" id="closeJournal">close</button>
+    </div>
+  </section>
+
+  <section id="bookPanel" class="screen hidden">
+    <div class="panel">
+      <h2>COLLECTION BOOK</h2>
+      <p class="save" id="chalLine"></p>
+      <div id="bookGrid"></div>
+      <h2>MAP TRACKER</h2>
+      <canvas id="huntMap" width="320" height="320"></canvas>
+      <p class="save" id="bookNote"></p>
+      <button class="ghost" id="closeBook">close</button>
+    </div>
+  </section>
+
+  <section id="wardrobe" class="screen hidden">
+    <div class="panel">
+      <h2>WARDROBE</h2>
+      <div id="wSlots"></div>
+      <h2>VEHICLE GARAGE</h2>
+      <div id="wGarage"></div>
+      <p class="save" id="wNote"></p>
+      <button class="ghost" id="closeWardrobe">close</button>
+    </div>
+  </section>
+
+  <div id="loading" class="hidden">
+    <div class="load-inner">
+      <img src="assets/crest.svg" class="load-crest" alt="">
+      <h2>SMOKERZ SEKTION</h2>
+      <p id="loadTip">waking the underground…</p>
+      <div class="bar"><i></i></div>
+    </div>
+  </div>
+</div>
+<script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js" } }</script>
+<script type="module" src="game.js"></script>
+</body>
+</html>

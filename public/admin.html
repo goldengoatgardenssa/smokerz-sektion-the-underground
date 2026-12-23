@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SEKTION ADMIN</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  body{overflow:auto}
+  main{max-width:780px;margin:0 auto;padding:22px}
+  h1{font-size:18px;letter-spacing:.2em;margin:0 0 4px}
+  h2{font-size:10px;letter-spacing:.3em;color:var(--gold);margin:24px 0 8px}
+  .grid{display:grid;gap:8px;grid-template-columns:1fr 1fr}
+  .grid .wide{grid-column:1 / -1}
+  input,textarea,select{width:100%;padding:9px;background:#0b0e11;border:1px solid var(--line);color:var(--ink);font:inherit;border-radius:3px}
+  textarea{min-height:64px}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .card{border:1px solid var(--line);padding:10px;margin-bottom:8px;border-radius:3px;display:flex;gap:10px;align-items:center}
+  .dot{width:9px;height:9px;border-radius:50%;background:#2a3530}.dot.on{background:#ff5e5b;box-shadow:0 0 8px #ff5e5b}
+  .mut{color:var(--dim);font-size:11px}
+  .thumb{width:38px;height:38px;border-radius:50%;object-fit:cover;background:#1a2229}
+  #login{max-width:340px;margin:12vh auto}
+</style>
+</head>
+<body>
+<main>
+  <div id="login">
+    <h1>SEKTION ADMIN</h1>
+    <p class="mut">private dashboard</p>
+    <input id="pass" type="password" placeholder="admin password">
+    <div class="row" style="margin-top:8px"><button class="primary" id="doLogin">sign in</button><span class="mut" id="loginNote"></span></div>
+  </div>
+
+  <div id="dash" style="display:none">
+    <h1>SEKTION ADMIN</h1>
+    <p class="mut">Everything writes to the database — no rebuild. <button class="ghost" id="logout">sign out</button></p>
+
+    <h2>CREATOR (add or edit by name)</h2>
+    <div class="grid">
+      <input id="name" placeholder="display name">
+      <input id="role" placeholder="role">
+      <input id="kick" class="wide" placeholder="kick url">
+      <input id="discord" class="wide" placeholder="discord invite">
+      <input id="social" class="wide" placeholder="other social">
+      <input id="color" placeholder="accent #39ff9b">
+      <input id="hangout" placeholder="hangout label">
+      <input id="billboard" class="wide" placeholder="billboard text">
+      <textarea id="bio" class="wide" placeholder="bio"></textarea>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <input type="file" id="img" accept="image/png,image/jpeg,image/webp" style="max-width:220px">
+      <button class="ghost" id="upload">upload image</button>
+      <span class="mut" id="imgNote"></span>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="primary" id="save">save creator</button>
+      <span class="mut" id="note"></span>
+    </div>
+
+    <h2>CREATORS</h2>
+    <div id="list"></div>
+
+    <h2>EVENTS</h2>
+    <div class="grid">
+      <input id="eTitle" class="wide" placeholder="event title">
+      <textarea id="eBody" class="wide" placeholder="details"></textarea>
+      <input id="eX" placeholder="x coord">
+      <input id="eZ" placeholder="z coord">
+    </div>
+    <div class="row" style="margin-top:8px"><button class="primary" id="postE">create event</button></div>
+    <div id="elist" style="margin-top:10px"></div>
+
+    <h2>HUNT DROPS</h2>
+    <p class="mut">types: egg, bong_mini, seeds, gift, bong_gold, seeds_gold, chest, goat, diamond, trophy, bong_legend, accessory</p>
+    <div class="row"><input id="hType" placeholder="type" style="max-width:180px"><input id="hX" placeholder="x" style="max-width:100px"><input id="hZ" placeholder="z" style="max-width:100px"><button class="primary" id="postH">add drop</button></div>
+    <div id="hlist" style="margin-top:10px"></div>
+
+    <h2>ANNOUNCEMENT</h2>
+    <input id="aTitle" placeholder="title" style="margin-bottom:8px">
+    <textarea id="aBody" placeholder="body"></textarea>
+    <div class="row" style="margin-top:8px"><button class="primary" id="postA">post</button></div>
+    <div id="alist" style="margin-top:10px"></div>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const note = (t, el = 'note') => ($(el).textContent = t);
+let imageUrl = '';
+
+$('doLogin').onclick = async () => {
+  const r = await fetch('/api/admin/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pass: $('pass').value }) });
+  if (!r.ok) return note('wrong password', 'loginNote');
+  $('login').style.display = 'none';
+  $('dash').style.display = 'block';
+  load();
+};
+$('logout').onclick = async () => { await fetch('/api/admin/logout', { method: 'POST' }); location.reload(); };
+
+$('upload').onclick = () => {
+  const f = $('img').files[0];
+  if (!f) return note('pick a file first', 'imgNote');
+  const rd = new FileReader();
+  rd.onload = async () => {
+    const r = await fetch('/api/admin/upload', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data: rd.result }) });
+    const j = await r.json();
+    if (j.url) { imageUrl = j.url; note('uploaded', 'imgNote'); } else note(j.error || 'failed', 'imgNote');
+  };
+  rd.readAsDataURL(f);
+};
+
+$('save').onclick = async () => {
+  const body = {
+    name: $('name').value.trim(), role: $('role').value.trim(), bio: $('bio').value.trim(),
+    kick: $('kick').value.trim(), discord: $('discord').value.trim(), social: $('social').value.trim(),
+    color: $('color').value.trim(), hangout: $('hangout').value.trim(), billboard: $('billboard').value.trim(),
+    image: imageUrl || undefined,
+  };
+  if (!body.name) return note('name required');
+  const r = await fetch('/api/creators', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  note(r.ok ? 'saved' : 'failed — sign in again');
+  load();
+};
+
+$('postE').onclick = async () => {
+  const r = await fetch('/api/events', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: $('eTitle').value, body: $('eBody').value, x: $('eX').value, z: $('eZ').value }) });
+  note(r.ok ? 'event created' : 'failed');
+  load();
+};
+$('postH').onclick = async () => {
+  const r = await fetch('/api/hunt/custom', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: $('hType').value, x: $('hX').value, z: $('hZ').value }) });
+  note(r.ok ? 'drop added' : 'failed');
+  load();
+};
+$('postA').onclick = async () => {
+  const r = await fetch('/api/announcements', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: $('aTitle').value, body: $('aBody').value }) });
+  note(r.ok ? 'posted' : 'failed');
+  $('aTitle').value = $('aBody').value = '';
+  load();
+};
+
+async function load() {
+  const cs = await fetch('/api/creators').then((r) => r.json()).catch(() => []);
+  $('list').innerHTML = cs.map((c) => `<div class="card">
+    ${c.image ? `<img class="thumb" src="${c.image}">` : '<span class="dot"></span>'}
+    <div style="flex:1"><b>${c.name}</b> <span class="mut">${c.role}${c.featured ? ' · featured' : ''}</span><div class="mut">${c.kick || c.discord || ''}</div></div>
+    <button data-live="${c.slug}" data-on="${c.live ? 1 : 0}">${c.live ? 'live off' : 'live on'}</button>
+    <button data-feat="${c.slug}" data-on="${c.featured ? 1 : 0}">${c.featured ? 'unfeature' : 'feature'}</button>
+    <button data-edit="${c.slug}">edit</button>
+    <button data-del="${c.slug}">del</button></div>`).join('') || '<p class="mut">none yet</p>';
+
+  const evs = await fetch('/api/events').then((r) => r.json()).catch(() => []);
+  $('elist').innerHTML = evs.map((e) => `<div class="card"><div style="flex:1"><b>${e.title}</b><div class="mut">${e.body || ''} · ${e.x},${e.z}</div></div><button data-edel="${e.id}">del</button></div>`).join('');
+
+  const hs = await fetch('/api/hunt/custom').then((r) => r.json()).catch(() => []);
+  $('hlist').innerHTML = hs.map((e) => `<div class="card"><div style="flex:1"><b>${e.type}</b><div class="mut">${e.x}, ${e.z}</div></div><button data-hdel="${e.id}">del</button></div>`).join('');
+
+  const as = await fetch('/api/announcements').then((r) => r.json()).catch(() => []);
+  $('alist').innerHTML = as.map((a) => `<div class="card"><div style="flex:1"><b>${a.title}</b><div class="mut">${a.body || ''}</div></div><button data-adel="${a.id}">del</button></div>`).join('');
+}
+
+document.addEventListener('click', async (e) => {
+  const d = e.target.dataset;
+  if (d.live) await fetch('/api/creators/' + d.live + '/live', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ live: !Number(d.on) }) });
+  if (d.feat) await fetch('/api/creators/' + d.feat + '/featured', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on: !Number(d.on) }) });
+  if (d.del) await fetch('/api/creators/' + d.del, { method: 'DELETE' });
+  if (d.edel) await fetch('/api/events/' + d.edel, { method: 'DELETE' });
+  if (d.hdel) await fetch('/api/hunt/custom/' + d.hdel, { method: 'DELETE' });
+  if (d.adel) await fetch('/api/announcements/' + d.adel, { method: 'DELETE' });
+  if (d.edit) {
+    const c = (await fetch('/api/creators').then((r) => r.json())).find((x) => x.slug === d.edit);
+    if (c) {
+      for (const k of ['name', 'role', 'kick', 'discord', 'social', 'color', 'hangout', 'bio', 'billboard']) $(k).value = c[k] || '';
+      imageUrl = c.image || '';
+    }
+  }
+  if (d.live || d.del || d.edel || d.hdel || d.adel) load();
+});
+
+fetch('/api/admin/me').then((r) => r.json()).then((j) => { if (j.admin) { $('login').style.display = 'none'; $('dash').style.display = 'block'; load(); } });
+</script>
+</body>
+</html>
