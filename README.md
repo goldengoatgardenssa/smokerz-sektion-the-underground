@@ -62,3 +62,20 @@ B build · C craft · Enter chat · Esc menu. Mobile: left stick, right buttons.
 Single-player is complete and playable. Multiplayer covers presence and chat, not shared
 building. Creator images upload but only show in the admin list. Admin sessions are in memory.
 See `documentation/ARCHITECTURE.md` for the extension points.
+
+## World content
+
+Nine districts on one road network across a 880 × 880 m map: The Sektion, The Trap District,
+The Greenlands, Goat Estates, The Lost Tunnels, Creator Row, **The Docks** (harbour, gantry cranes,
+container yard, four enterable warehouses), **The Bazaar** (lantern lane, twenty stalls, four buyable
+shops, gate arch) and **The Arena** (wall, bleachers, pit champion payout).
+
+Collectibles spawn across every district with district-weighted rarity (155 seeded, plus admin spawns
+via `/api/hunt/custom`). Payouts, XP and shop prices react to the rotating weekly event from `/api/week`.
+
+## Systems
+
+- achievements (server table + profile badges), levels, missions, friends/crew
+- public player cards and a top-hunters leaderboard
+- weekly events: double buds, legend week, XP surge, market week
+- PWA install (manifest + service worker) and a signed Android APK in `downloads/smokerz.apk`
