@@ -62,9 +62,9 @@ export const onRoad = (x, z) => {
 import { facadeConcrete, facadeDark, facadeBrick } from './textures.js';
 
 const M = {
-  concrete: new THREE.MeshStandardMaterial({ map: facadeConcrete(), color: '#c3cad0', roughness: 0.92 }),
-  dark: new THREE.MeshStandardMaterial({ map: facadeDark(), color: '#c3cad0', roughness: 0.95 }),
-  purple: new THREE.MeshStandardMaterial({ map: facadeBrick(), color: '#b9a2c8', roughness: 0.85 }),
+  concrete: new THREE.MeshStandardMaterial({ map: facadeConcrete(), color: '#ffffff', roughness: 0.92 }),
+  dark: new THREE.MeshStandardMaterial({ map: facadeDark(), color: '#ffffff', roughness: 0.95 }),
+  purple: new THREE.MeshStandardMaterial({ map: facadeBrick(), color: '#ffffff', roughness: 0.85 }),
   glass: new THREE.MeshStandardMaterial({ color: '#8fdcff', roughness: 0.2, metalness: 0.5, emissive: '#173f52', emissiveIntensity: 0.4 }),
   neon: new THREE.MeshStandardMaterial({ color: '#39ff9b', emissive: '#39ff9b', emissiveIntensity: 1.6 }),
   violet: new THREE.MeshStandardMaterial({ color: '#a06bff', emissive: '#7a3cff', emissiveIntensity: 1.4 }),

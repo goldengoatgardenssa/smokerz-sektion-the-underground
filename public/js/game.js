@@ -718,6 +718,8 @@ function enterInterior(door) {
     player.pos.set(room.x, INTERIOR_Y + 0.4, 6);
     player.vel.set(0, 0, 0);
     rig.position.copy(player.pos);
+  footBlob.position.set(player.pos.x, heightAt(player.pos.x, player.pos.z) + 0.03, player.pos.z);
+  footBlob.scale.setScalar(player.onGround ? 1 : 0.7);
     camYaw = 0;
     fadeEl.style.opacity = '0';
     toast(room.name.toUpperCase());
@@ -854,6 +856,13 @@ for (const sx of [-0.16, 0.16]) rig.add(box(0.06, 0.4, 0.04, packMat, sx, 1.2, 0
 
 rig.position.set(0, 0, 18);
 scene.add(rig);
+
+const footBlob = new THREE.Mesh(
+  new THREE.CircleGeometry(0.52, 16),
+  new THREE.MeshBasicMaterial({ color: '#04070a', transparent: true, opacity: 0.32, depthWrite: false })
+);
+footBlob.rotation.x = -Math.PI / 2;
+scene.add(footBlob);
 
 function applyCosmetics() {
   const c = state.cosmetics;
@@ -1144,6 +1153,8 @@ function updatePlayer(dt) {
 
   if (moving) player.yaw = Math.atan2(dir.x, dir.z);
   rig.position.copy(player.pos);
+  footBlob.position.set(player.pos.x, heightAt(player.pos.x, player.pos.z) + 0.03, player.pos.z);
+  footBlob.scale.setScalar(player.onGround ? 1 : 0.7);
   rig.rotation.y = player.yaw;
   if (!state.inCar) {
     const bob = player.crouch ? 0.28 : 0;
@@ -2511,6 +2522,8 @@ function applySave(data) {
   if (!data) return;
   player.pos.set(data.x ?? 0, data.y ?? 0, data.z ?? 18);
   rig.position.copy(player.pos);
+  footBlob.position.set(player.pos.x, heightAt(player.pos.x, player.pos.z) + 0.03, player.pos.z);
+  footBlob.scale.setScalar(player.onGround ? 1 : 0.7);
   state.buds = data.buds || 0;
   state.collected = data.collected || [];
   state.inventory = data.inventory || {};

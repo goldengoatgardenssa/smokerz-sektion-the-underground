@@ -76,6 +76,8 @@ function facade(base, mortar, brick) {
   const g = c.getContext('2d');
   g.fillStyle = mortar;
   g.fillRect(0, 0, S, S);
+  // deep joint shadow so bricks read at distance
+  g.globalAlpha = 0.35;
   const rows = 10;
   const bw = S / 6;
   const bh = S / rows;
@@ -84,7 +86,7 @@ function facade(base, mortar, brick) {
     for (let b = -1; b < 7; b++) {
       g.fillStyle = base;
       g.globalAlpha = 0.75 + Math.random() * 0.25;
-      g.fillRect(b * bw + offset + 1.5, r * bh + 1.5, bw - 3, bh - 3);
+      g.fillRect(b * bw + offset + 2.5, r * bh + 2.5, bw - 5, bh - 5);
     }
   }
   g.globalAlpha = 1;
