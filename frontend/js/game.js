@@ -2789,7 +2789,7 @@ function applyQuality() {
   q.onchange = () => { settings.quality = q.value; localStorage.setItem('sz-q', settings.quality); applyQuality();
 
 // auto-degrade once if the machine is struggling, never auto-upgrade
-let fpsSamples = 0, fpsTime = 0, qualityLocked = false;
+var fpsSamples = 0, fpsTime = 0, qualityLocked = false;
 function watchFps(dt) {
   if (qualityLocked || settings.quality === 'low') return;
   fpsSamples++;
@@ -2811,7 +2811,7 @@ function watchFps(dt) {
 applyQuality();
 
 // auto-degrade once if the machine is struggling, never auto-upgrade
-let fpsSamples = 0, fpsTime = 0, qualityLocked = false;
+var fpsSamples = 0, fpsTime = 0, qualityLocked = false;
 function watchFps(dt) {
   if (qualityLocked || settings.quality === 'low') return;
   fpsSamples++;
