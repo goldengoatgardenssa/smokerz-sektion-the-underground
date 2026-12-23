@@ -438,3 +438,21 @@ input,#name{min-height:48px}
   #emotes i{font-size:8px;color:#a9b4b6}
   #stick span{bottom:6px;font-size:7px;color:#a9b4b6}
 }
+@media (max-width:640px){
+  #mini{width:100px;height:100px;bottom:calc(228px + env(safe-area-inset-bottom));left:14px;border-radius:50%;overflow:hidden}
+  #wpBar{bottom:calc(178px + env(safe-area-inset-bottom));left:14px;padding:4px 6px 4px 9px}
+  #wpBar button{width:22px;height:22px;font-size:14px;display:flex;align-items:center;justify-content:center}
+  #hud{padding-right:20px}
+  #hud button{font-size:8.5px;padding:0 7px;letter-spacing:.1em}
+  #hud .stat i{white-space:nowrap}
+  #btnBuild{display:none}
+  .btns button.more{grid-column:1/-1;height:38px;flex-direction:row;font-size:13px}
+  .btns button.more i{font-size:8px;letter-spacing:.16em;color:#9aa7a1}
+  .btns button.more:after{content:"more"}
+}
+@media (max-width:640px){
+  #hud{box-sizing:border-box;padding-right:22px}
+  #mini{border-radius:50%;border:2px solid #2fd3a055}
+  #wpBar{margin-bottom:2px}
+  .btns{grid-template-rows:repeat(2,64px) 38px}
+}
