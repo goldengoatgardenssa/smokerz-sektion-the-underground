@@ -3,7 +3,7 @@ import { createWorld, DISTRICTS, CREW, HALF, CELL, heightAt, onRoad, districtAt,
 import { createHunt, makeChallenges, TYPES, RARITY } from './hunt.js';
 import { blank as blankProg, addXp, checkAchievements, MISSIONS, missionById, xpFor, MAX_LEVEL } from './progression.js';
 import { loadCommunity, buildCommunity, OFFICIAL } from './community.js';
-import { blip } from '/audio/sfx.js';
+import { blip } from '../audio/sfx.js';
 import { API, WS_URL } from './api.js';
 const D = (id) => DISTRICTS.find((d) => d.id === id);
 
