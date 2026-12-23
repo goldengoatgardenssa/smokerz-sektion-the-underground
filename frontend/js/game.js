@@ -782,7 +782,8 @@ function updatePlayer(dt) {
   legL.rotation.x = swing; legR.rotation.x = -swing;
   armL.rotation.x = -swing * 0.7; armR.rotation.x = swing * 0.7;
 
-  const dist = player.camMode === 0 ? 0.001 : player.camMode === 2 ? 4.6 : player.camMode === 3 ? 9.4 : 6.4;
+  const far = innerWidth < 820 ? 1.3 : 1;
+  const dist = player.camMode === 0 ? 0.001 : (player.camMode === 2 ? 4.6 : player.camMode === 3 ? 9.4 : 6.4) * far;
   const lift = (player.crouch ? 1.0 : 1.6) + (player.camMode === 0 ? 0.1 : 0);
   const cx = player.pos.x + Math.sin(camYaw) * Math.cos(camPitch) * dist;
   const cz = player.pos.z + Math.cos(camYaw) * Math.cos(camPitch) * dist;
