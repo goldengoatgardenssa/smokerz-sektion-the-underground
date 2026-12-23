@@ -1,7 +1,7 @@
 // World graph: six districts on one continuous road network, chunked for culling.
 import * as THREE from 'three';
 
-export const HALF = 300;
+export const HALF = 440;
 export const CELL = 40;
 
 export const DISTRICTS = [
@@ -11,13 +11,16 @@ export const DISTRICTS = [
   { id: 'estates', name: 'Goat Estates', x: 0, z: 214, r: 62, accent: '#e8b53c', blurb: 'player houses, gardens, garages' },
   { id: 'tunnels', name: 'The Lost Tunnels', x: -168, z: -196, r: 58, accent: '#cfc3ff', blurb: 'passages, puzzles, vaults' },
   { id: 'creator', name: 'Creator Row', x: 196, z: -164, r: 56, accent: '#7fd7ff', blurb: 'streamer HQs, billboards, lounges' },
+  { id: 'docks', name: 'The Docks', x: -330, z: 40, r: 64, accent: '#ffb46b', blurb: 'warehouses, cranes, containers, cargo' },
+  { id: 'bazaar', name: 'The Bazaar', x: 40, z: 332, r: 58, accent: '#ff9ecb', blurb: 'market stalls, dealers, street food' },
+  { id: 'arena', name: 'The Arena', x: 332, z: -44, r: 56, accent: '#ff6b6b', blurb: 'pit fights, bleachers, champions' },
 ];
 
 export const CREW = [
-  { name: 'Traystrees50', role: 'FOUNDER', x: 196, z: -150, accent: '#39ff9b', kick: 'https://kick.com/traystrees50' },
-  { name: 'MoonbootMurphy', role: 'CREATOR', x: 214, z: -176, accent: '#a06bff', kick: 'https://kick.com/moonbootmurpy' },
-  { name: 'Wino87', role: 'CREATOR', x: 178, z: -178, accent: '#e8b53c', kick: 'https://kick.com/wino87' },
-  { name: 'Perpertium', role: 'CREATOR', x: 214, z: -142, accent: '#7fd7ff', kick: 'https://kick.com/perpertium' },
+  { name: 'Traystrees50', role: 'FOUNDER', x: 196, z: -150, accent: '#39ff9b', kick: 'https://www.kick.com/traystrees50' },
+  { name: 'MoonbootMurphy', role: 'CREATOR', x: 214, z: -176, accent: '#a06bff', kick: 'https://www.kick.com/moonbootmurphy' },
+  { name: 'Wino87', role: 'CREATOR', x: 178, z: -178, accent: '#e8b53c', kick: 'https://www.kick.com/wino87' },
+  { name: 'Perpertium', role: 'CREATOR', x: 214, z: -142, accent: '#7fd7ff', kick: 'https://www.kick.com/perpertium' },
   { name: 'LadyLotus', role: 'CREATOR', x: 178, z: -140, accent: '#ff9ecb', kick: '' },
 ];
 
@@ -40,13 +43,19 @@ export function heightAt(x, z) {
       return roll * 4.2 - edge * 2.4;
     case 'creator':
       return roll * 0.9;
+    case 'docks':
+      return roll * 0.3 - (1 - edge) * 0.6;
+    case 'bazaar':
+      return roll * 0.45;
+    case 'arena':
+      return roll * 0.5;
     default:
       return roll * 1.2;
   }
 }
 
 export const onRoad = (x, z) => {
-  const ring = Math.abs(Math.hypot(x, z) - 208);
+  const ring = Math.abs(Math.hypot(x, z) - 320);
   if (ring < 7) return true;
   const spoke = DISTRICTS.some((d) => {
     const len = Math.hypot(d.x, d.z) || 1;
@@ -55,7 +64,7 @@ export const onRoad = (x, z) => {
     return Math.hypot(x - px, z - pz) < 6;
   });
   if (spoke) return true;
-  return Math.abs(x) < 6 && Math.abs(z) < 208 || Math.abs(z) < 6 && Math.abs(x) < 208;
+  return Math.abs(x) < 6 && Math.abs(z) < 320 || Math.abs(z) < 6 && Math.abs(x) < 320;
 };
 
 /* ---------------- materials ---------------- */
@@ -175,8 +184,8 @@ export function createWorld(scene, rnd) {
   }
 
   function ring() {
-    const R = 208;
-    for (let a = 0; a < Math.PI * 2; a += 0.02) {
+    const R = 320;
+    for (let a = 0; a < Math.PI * 2; a += 0.032) {
       const x = Math.cos(a) * R, z = Math.sin(a) * R;
       const r = new THREE.Mesh(new THREE.PlaneGeometry(11, 13), roadMat);
       r.rotation.x = -Math.PI / 2; r.rotation.z = -a;
@@ -187,9 +196,130 @@ export function createWorld(scene, rnd) {
 
   ring();
   for (const d of DISTRICTS) road(0, 0, d.x, d.z, 11);
-  road(0, 0, 0, 208, 13);
+  road(0, 0, 0, 320, 13);
 
   /* ---------------- districts ---------------- */
+
+  function docks() {
+    const d = DISTRICTS.find((x) => x.id === 'docks');
+    // harbour basin, running north-south beside the quay
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(46, 150),
+      new THREE.MeshStandardMaterial({ color: '#11394c', roughness: 0.15, metalness: 0.6, transparent: true, opacity: 0.92 }));
+    water.rotation.x = -Math.PI / 2;
+    water.position.set(d.x - 26, heightAt(d.x - 26, d.z) + 0.1, d.z);
+    put(water, d.x - 26, d.z);
+    waterMats.push(water.material);
+    // concrete apron over the yard ground
+    const apron = new THREE.Mesh(new THREE.PlaneGeometry(96, 168),
+      new THREE.MeshStandardMaterial({ color: '#4b5257', roughness: 0.98 }));
+    apron.rotation.x = -Math.PI / 2;
+    apron.position.set(d.x + 28, heightAt(d.x + 28, d.z) + 0.06, d.z);
+    put(apron, d.x + 28, d.z);
+    // quay wall with bollards
+    box(d.x - 2, d.z, 6, 150, 2.4, M.concrete);
+    for (let i = 0; i < 16; i++) box(d.x - 2, d.z - 70 + i * 9, 1.1, 1.1, 1.5, M.dark, { y: heightAt(d.x - 2, d.z) + 2.4 });
+    // moored boats
+    const hull = new THREE.MeshStandardMaterial({ color: '#2f3b46', roughness: 0.8 });
+    for (const bz of [-42, 4, 46]) {
+      box(d.x - 15, bz, 9, 22, 3.2, hull, { y: heightAt(d.x - 15, bz) + 0.6 });
+      box(d.x - 15, bz - 6, 5, 5, 3, M.dark, { y: heightAt(d.x - 15, bz) + 3.8 });
+    }
+    // container yard: tight rows, stacked twice
+    const cMats = ['#c8563a', '#2e7d8f', '#7a8f2e', '#8f6a2e', '#a04a6e'].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9 }));
+    for (let row = 0; row < 9; row++) {
+      for (let col = 0; col < 12; col++) {
+        if (rnd() < 0.12) continue;
+        const x = d.x + 10 + row * 6.6, z = d.z - 48 + col * 8.4;
+        const m = cMats[Math.floor(rnd() * cMats.length)];
+        box(x, z, 6.6, 2.6, 2.6, m, { y: heightAt(x, z) });
+        if (rnd() < 0.7) box(x, z, 6.6, 2.6, 2.6, cMats[Math.floor(rnd() * cMats.length)], { y: heightAt(x, z) + 2.6 });
+        if (rnd() < 0.5) box(x, z, 6.6, 2.6, 2.6, cMats[Math.floor(rnd() * cMats.length)], { y: heightAt(x, z) + 5.2 });
+      }
+    }
+    // two gantry cranes over the water
+    for (const cz of [-30, 34]) {
+      const cx = d.x - 16;
+      box(cx, cz, 2.4, 2.4, 26, M.gold);
+      box(cx + 12, cz, 2.4, 2.4, 26, M.gold);
+      box(cx + 6, cz, 28, 2, 2, M.gold, { y: heightAt(cx, cz) + 24 });
+      box(cx - 8, cz, 1.2, 1.2, 10, M.dark, { y: heightAt(cx, cz) + 18 });
+    }
+    // warehouses behind the yard
+    for (let i = 0; i < 4; i++) {
+      const x = d.x + 52, z = d.z - 40 + i * 26;
+      box(x, z, 18, 18, 11, M.dark);
+      box(x - 9.4, z, 0.6, 8, 6, M.wood, { lift: 0.02 });
+      const nm = ['CARGO', 'COLD STORE', 'BONDED', 'SALVAGE'][i];
+      sign(x - 9.6, z, nm, '#ffb46b', Math.PI / 2, 0.7);
+      doors.push({ x: x - 9.6, z, kind: 'warehouse', name: nm });
+      landmarks.push({ x, z, name: 'Docks warehouse' });
+    }
+    const gx = d.x + 74, gz = d.z + 6;
+    box(gx, gz - 9, 2.2, 2.2, 15, M.gold);
+    box(gx, gz + 9, 2.2, 2.2, 15, M.gold);
+    box(gx, gz, 2.2, 20, 1.8, M.gold, { y: heightAt(gx, gz) + 13.6 });
+    sign(gx - 0.4, gz, 'THE DOCKS', '#ffb46b', -Math.PI / 2, 1.3);
+    landmarks.push({ x: gx, z: gz, name: 'Docks gate' });
+    landmarks.push({ x: d.x, z: d.z, name: 'Docks' });
+  }
+
+  function bazaar() {
+    const d = DISTRICTS.find((x) => x.id === 'bazaar');
+    const stock = [
+      { id: 'seeds_gold', label: 'GOLD SEED', price: 130 },
+      { id: 'glass', label: 'GLASS x5', price: 70 },
+      { id: 'neon', label: 'NEON x4', price: 120 },
+      { id: 'wood', label: 'WOOD x10', price: 45 },
+    ];
+    const awnings = ['#ff9ecb', '#39ff9b', '#e8b53c', '#7fd7ff'];
+    stock.forEach((it, i) => {
+      const a = -0.9 + i * 0.6;
+      const x = d.x + Math.cos(a) * 34, z = d.z + Math.sin(a) * 34;
+      box(x, z, 10, 8, 4.4, M.wood);
+      const aw = new THREE.Mesh(new THREE.BoxGeometry(11, 0.3, 6),
+        new THREE.MeshStandardMaterial({ color: awnings[i], roughness: 0.8 }));
+      aw.position.set(x, heightAt(x, z) + 4.4, z + 3.4); aw.rotation.x = -0.22;
+      put(aw, x, z);
+      sign(x, z + 4.4, it.label, awnings[i], 0, 0.7);
+      doors.push({ x, z: z + 4.6, kind: 'shop', shop: it, stock: i, name: it.label });
+    });
+    // central tower + stalls + lanterns
+    box(d.x, d.z, 12, 12, 16, M.gold);
+    sign(d.x, d.z + 6.4, 'BAZAAR', '#ff9ecb', 0, 1.2);
+    landmarks.push({ x: d.x, z: d.z, name: 'Bazaar' });
+    for (let i = 0; i < 22; i++) {
+      const a = rnd() * Math.PI * 2, r = 12 + rnd() * 38;
+      const x = d.x + Math.cos(a) * r, z = d.z + Math.sin(a) * r;
+      if (Math.hypot(x - d.x, z - d.z) < 8) continue;
+      box(x, z, 3, 2, 1.4, M.wood);
+      box(x, z, 1.2, 1.2, 2.6, M.dark, { y: heightAt(x, z) + 2.4 });
+      if (rnd() < 0.5) sign(x, z + 1.6, ['FRUIT', 'PIPES', 'ROLLS', 'RESIN'][Math.floor(rnd() * 4)], '#ff9ecb', 0, 0.45);
+    }
+  }
+
+  function arena() {
+    const d = DISTRICTS.find((x) => x.id === 'arena');
+    // pit + walls
+    const pit = new THREE.Mesh(new THREE.CylinderGeometry(20, 20, 1.2, 32),
+      new THREE.MeshStandardMaterial({ color: '#4a2b2b', roughness: 0.95 }));
+    pit.position.set(d.x, heightAt(d.x, d.z) - 0.2, d.z);
+    put(pit, d.x, d.z);
+    for (let i = 0; i < 30; i++) {
+      const a = (i / 30) * Math.PI * 2;
+      box(d.x + Math.cos(a) * 21, d.z + Math.sin(a) * 21, 4, 2, 4.4, M.cave, { rot: -a });
+      if (i % 2 === 0) box(d.x + Math.cos(a) * 26, d.z + Math.sin(a) * 26, 6, 2, 2 + (i % 3), M.dark, { rot: -a });
+    }
+    // gate + champion plinths
+    box(d.x - 21, d.z, 8, 6, 8, M.gold);
+    sign(d.x - 21, d.z + 4, 'THE ARENA', '#ff6b6b', 0, 1.1);
+    doors.push({ x: d.x - 21, z: d.z + 4.2, kind: 'arena', name: 'ARENA' });
+    landmarks.push({ x: d.x, z: d.z, name: 'Arena pit' });
+    for (let i = 0; i < 4; i++) {
+      const a = Math.PI * 0.15 + i * 0.24;
+      box(d.x + Math.cos(a) * 12, d.z + Math.sin(a) * 12, 2, 2, 2.2, M.gold);
+    }
+  }
+
   function sektion() {
     const C = 54;
     for (let bx = -C; bx < C; bx += 18) {
@@ -343,10 +473,11 @@ export function createWorld(scene, rnd) {
   }
 
   sektion(); trap(); green(); estates(); tunnels(); creator();
+  docks(); bazaar(); arena();
   // window strips so towers read as buildings
   {
     const winMat = new THREE.MeshBasicMaterial({ color: '#b8ecff', transparent: true, opacity: 0.5, toneMapped: false });
-    for (const c of colliders.slice(0, 320)) {
+    for (const c of colliders.slice(0, 240)) {
       if (c.w < 6 || c.h < 8) continue;
       const b = c.mesh;
       for (let k = 1; k < Math.min(7, Math.floor(c.h / 4)); k++) {
@@ -356,7 +487,7 @@ export function createWorld(scene, rnd) {
       }
     }
     const lipMat = new THREE.MeshStandardMaterial({ color: '#8d99a5', roughness: 0.9 });
-    for (const c of colliders.slice(0, 320)) {
+    for (const c of colliders.slice(0, 240)) {
       if (c.w < 6 || c.h < 8) continue;
       const lip = new THREE.Mesh(new THREE.BoxGeometry(c.w + 0.4, 0.35, c.d + 0.4), lipMat);
       lip.position.set(c.mesh.position.x, c.mesh.position.y + c.h / 2 - 0.3, c.mesh.position.z);

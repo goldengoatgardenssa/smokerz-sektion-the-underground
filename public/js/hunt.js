@@ -32,11 +32,18 @@ export const DISTRICT_BIAS = {
   estates: ['seeds', 'seeds_gold', 'goat'],
   tunnels: ['bong_legend', 'trophy', 'chest', 'diamond'],
   creator: ['gift', 'goat', 'accessory'],
+  docks: ['chest', 'trophy', 'gift', 'bong_mini'],
+  bazaar: ['gift', 'egg', 'accessory', 'seeds'],
+  arena: ['trophy', 'diamond', 'bong_mini'],
 };
 
 /* ---------- geometry ---------- */
-const M = (color, emissive = color, intensity = 0.7) =>
-  new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: intensity, roughness: 0.35, metalness: 0.4 });
+const matCache = new Map();
+const M = (color, emissive = color, intensity = 0.7) => {
+  const k = color + emissive + intensity;
+  if (!matCache.has(k)) matCache.set(k, new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: intensity, roughness: 0.35, metalness: 0.4 }));
+  return matCache.get(k);
+};
 const GOLD = () => M('#e8b53c', '#8a6413', 0.9);
 
 function egg() { return new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 10), M('#ffd76b')); }
@@ -163,7 +170,6 @@ export function createHunt({ scene, heightAt, rnd, districts, onDiscover }) {
     mesh.position.set(x, y, z);
     mesh.traverse((n) => { if (n.isMesh) n.castShadow = false; });
     const key = M(RARITY[t.rarity].color, RARITY[t.rarity].color, 1.1);
-    mesh.traverse((n) => { if (n.isMesh && n.material) n.material.emissiveIntensity = t.rarity === 'mythic' ? 1.5 : 0.85; });
     mesh.userData = { id: `h${entries.length}`, typeId, rarity: t.rarity, name: t.name, base: y, taken: false, hint: t.hint, hub: key, district: opts.district || '' };
     scene.add(mesh);
     entries.push(mesh);

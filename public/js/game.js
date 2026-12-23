@@ -50,7 +50,7 @@ const sun = new THREE.DirectionalLight('#fff0d0', 2.6);
 sun.target.position.set(0, 0, 0);
 sun.position.set(45, 80, 30);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(innerWidth < 820 ? 1024 : 1536, innerWidth < 820 ? 1024 : 1536);
 sun.shadow.bias = -0.0004;
 sun.shadow.camera.left = -70; sun.shadow.camera.right = 70;
 sun.shadow.camera.top = 70; sun.shadow.camera.bottom = -70;
@@ -149,6 +149,7 @@ const hunt = createHunt({
   onDiscover: (e) => toast(`puzzle solved — the stash opened near the vault (${e?.x?.toFixed(0)}, ${e?.z?.toFixed(0)})`),
 });
 const items = hunt.entries;
+document.getElementById('findTotal').textContent = items.length;
 
 /* ---------- street npcs + quests ---------- */
 const npcSys = createNPCs({ scene, heightAt });
@@ -629,6 +630,10 @@ const SHOP_STOCK = [
   { id: 'wood', label: 'WOOD x5', price: 25 },
   { id: 'glass', label: 'GLASS x3', price: 45 },
   { id: 'neon', label: 'NEON x2', price: 70 },
+  { id: 'seeds_gold', label: 'GOLD SEED', price: 130 },
+  { id: 'glass', label: 'GLASS x5', price: 70 },
+  { id: 'neon', label: 'NEON x4', price: 120 },
+  { id: 'wood', label: 'WOOD x10', price: 45 },
 ];
 function buildInterior(i, kind, name) {
   const g = new THREE.Group();
@@ -720,13 +725,23 @@ function buildInterior(i, kind, name) {
   } else if (kind === 'garage') {
     addProp(-8, -8, 5, 1.6, 3, M.dark); addProp(8, -8, 4, 2.2, 3, M.dark);
     const l = new THREE.PointLight('#e8b53c', 2.4, 20); l.position.set(0, 5.4, 0); g.add(l);
+  } else if (kind === 'warehouse') {
+    for (let i = 0; i < 10; i++) addProp(-9 + (i % 5) * 4.4, -6 + Math.floor(i / 5) * 5, 3, 3, 1.6 + (i % 3), M.wood);
+    addProp(0, -9, 9, 1.4, 3, M.dark);
+    const l = new THREE.PointLight('#ffb46b', 3, 22); l.position.set(0, 5.6, -2); g.add(l);
+  } else if (kind === 'arena') {
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      addProp(Math.cos(a) * 9, Math.sin(a) * 9, 1.4, 1.4, 1.1, M.rock);
+    }
+    addProp(0, -9, 7, 1.2, 2.6, M.gold);
+    const l = new THREE.PointLight('#ff6b6b', 3.2, 26); l.position.set(0, 6, 0); g.add(l);
   }
-  scene.add(g);
   const room = { group: g, x, kind, name };
   interiors.push(room);
   return room;
 }
-['apartment', 'shop', 'shop', 'arcade', 'lounge', 'vault', 'house', 'office', 'studio', 'hq', 'garage'].forEach((k, i) => { const r = buildInterior(i, k, k); if (k === 'shop') r.stock = i % SHOP_STOCK.length; });
+['apartment', 'shop', 'shop', 'arcade', 'lounge', 'vault', 'house', 'office', 'studio', 'hq', 'garage', 'warehouse', 'arena'].forEach((k, i) => { const r = buildInterior(i, k, k); if (k === 'shop') r.stock = i % SHOP_STOCK.length; });
 
 let inside = null;
 const fadeEl = document.createElement('div');
@@ -734,11 +749,13 @@ fadeEl.style.cssText = 'position:fixed;inset:0;background:#050607;opacity:0;poin
 document.body.appendChild(fadeEl);
 
 function enterInterior(door) {
-  const idx = ['apartment', 'shop', 'arcade', 'lounge', 'vault', 'house', 'office', 'studio', 'hq', 'garage'].indexOf(door.kind);
+  const idx = ['apartment', 'shop', 'shop', 'arcade', 'lounge', 'vault', 'house', 'office', 'studio', 'hq', 'garage', 'warehouse', 'arena'].indexOf(door.kind);
   const room = interiors[Math.max(0, idx)] || interiors[0];
   fadeEl.style.opacity = '1';
   setTimeout(() => {
     inside = room;
+    scene.add(room.group);
+    if (door.kind === 'shop' && typeof door.stock === 'number') { room.stock = door.stock; room.name = door.name || room.name; }
     player.pos.set(room.x, INTERIOR_Y + 0.4, 6);
     player.vel.set(0, 0, 0);
     rig.position.copy(player.pos);
@@ -758,6 +775,7 @@ function leaveInterior() {
     // return to the street nearest the district the room belongs to
     const d = DISTRICTS[['apartment', 'shop', 'arcade', 'lounge', 'vault', 'house', 'office', 'studio', 'hq', 'garage'].indexOf(inside.kind)] ? DISTRICTS[0] : DISTRICTS[0];
     player.pos.set(inside.x * 0.02 + 4, heightAt(4, 20), 20 + back);
+    if (inside?.group) scene.remove(inside.group);
     inside = null;
     fadeEl.style.opacity = '0';
   }, 260);
@@ -771,7 +789,7 @@ function interiorBounds() {
 }
 
 /* ============================ PLAYER ============================ */
-const state = {
+const state = { week: { mult: 1, kind: '', label: '' }, ach: {}, visited: {},
   id: localStorage.getItem('sz-id') || 'p' + Math.random().toString(36).slice(2, 9),
   name: '', buds: 0, collected: [], inventory: {}, missions: {}, cosmetics: { hoodie: '#39ff9b', pants: '#2a3138', sneakers: '#f2f4f0', hat: 'cap', chain: false, glasses: false, pack: true, goat: false },
   inCar: null, buildMode: false, playing: false, blocks: [],
@@ -1006,6 +1024,11 @@ loadCommunity().then(({ creators, news }) => {
   community.creatorPoints.forEach((p) => community.points.push({ x: p.x, z: p.z, label: p.label, kind: 'profile', creator: p.creator }));
 });
 fetch(API('/api/events')).then((r) => r.json()).then((evs) => { newsDB.push(...evs.map((e) => ({ title: `EVENT · ${e.title}`, body: e.body || '' }))); }).catch(() => {});
+fetch(API('/api/week')).then((r) => r.json()).then((wk) => {
+  state.week = wk;
+  const bar = document.getElementById('weekBar');
+  if (bar) { bar.innerHTML = `<b>${wk.label}</b> ${wk.blurb}`; bar.classList.remove('hidden'); }
+}).catch(() => {});
 fetch(API('/api/hunt/custom')).then((r) => r.json()).then((rows) => { for (const r of rows) { try { hunt.place(r.type, r.x, r.z, {}); } catch {} } }).catch(() => {});
 setInterval(() => loadCommunity().then(({ creators, news }) => { creatorsDB = creators || []; newsDB = news || []; renderPeople(); }), 60000);
 for (const lot of world.lots) {
@@ -1345,13 +1368,28 @@ function interact() {
     if (player.pos.z > 10.6) return leaveInterior();
     if (inside.kind === 'shop' && Math.abs(player.pos.z + 4.5) < 5.2 && Math.abs(player.pos.x - inside.x) < 5.5) {
       const item = SHOP_STOCK[inside.stock];
-      if (state.buds < item.price) return toast(`${item.label} · needs ${item.price} buds`);
-      state.buds -= item.price;
+      const price = Math.round(item.price * priceMult());
+      if (state.buds < price) return toast(`${item.label} · needs ${price} buds`);
+      state.buds -= price;
+      state.buys = (state.buys || 0) + 1;
+      if (state.buys >= 5) pushAch('shopaholic');
       addRes(item.id, item.id === 'wood' ? 5 : item.id === 'glass' ? 3 : item.id === 'neon' ? 2 : 1);
       toast(`${item.label} bought · -${item.price} buds`);
       syncHud(); save();
     } else if (inside.kind === 'garage') {
       openWardrobe();
+    } else if (inside.kind === 'warehouse') {
+      const key = 'wh_' + inside.name;
+      if (!state.missions[key]) {
+        const loot = 40 + Math.floor(Math.random() * 50);
+        state.missions[key] = 'done'; state.buds += loot;
+        toast(`${inside.name} cleared · +${loot} buds`); syncHud(); save(); bumpMissions('warehouse', 1);
+      } else toast('this warehouse is already stripped');
+    } else if (inside.kind === 'arena') {
+      if (!state.missions.arena) {
+        state.missions.arena = 'done'; state.buds += 100; pushAch('arena_champ');
+        toast('PIT CHAMPION · +100 buds'); syncHud(); save();
+      } else toast('the pit already knows your name');
     } else if (inside.kind === 'vault') {
       if (state.missions.vault !== 'done') {
         state.missions.vault = 'done'; state.buds += 150; bumpMissions('vault', 'x');
@@ -1484,22 +1522,54 @@ function collect(mesh) {
   mesh.userData.taken = true;
   mesh.userData.pop = 0;
   state.collected.push(mesh.userData.id);
-  const bud = (RARITY[mesh.userData.rarity] || RARITY.common).buds;
+  const bud = Math.round((RARITY[mesh.userData.rarity] || RARITY.common).buds * weekMult());
   state.buds += bud;
   addRes(mesh.userData.typeId, 1);
   discovered(mesh);
   prog.stats.finds++;
   prog.stats.byRarity[mesh.userData.rarity] = (prog.stats.byRarity[mesh.userData.rarity] || 0) + 1;
-  addXp(prog, { common: 6, uncommon: 10, rare: 18, epic: 40, legendary: 80, mythic: 160 }[mesh.userData.rarity] || 6, levelUp);
+  addXp(prog, Math.round(({ common: 6, uncommon: 10, rare: 18, epic: 40, legendary: 80, mythic: 160 }[mesh.userData.rarity] || 6) * weekMult()), levelUp);
   bumpMissions('type', mesh.userData.typeId);
   stepQuests(mesh.userData.typeId);
   checkAch();
+  if (prog.stats.finds >= 1) pushAch('first_find');
+  if (prog.stats.finds >= 10) pushAch('ten_finds');
+  if (state.buds >= 500) pushAch('rich_500');
+  if (prog.level >= 5) pushAch('level_5');
+  if (prog.level >= 10) pushAch('level_10');
   blip(mesh.userData.rarity);
   showFind(mesh);
   fetch(API('/api/find'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ player: state.name, item: mesh.userData.typeId }) });
   if (state.collected.length >= items.length) toast('EVERYTHING FOUND — you are the GOAT');
+  if (mesh.userData.district) {
+    state.visited[mesh.userData.district] = 1;
+    if (Object.keys(state.visited).length >= DISTRICTS.length) pushAch('cartographer');
+  }
   syncHud(); save();
 }
+
+async function openPlayerCard(id) {
+  const panel = document.getElementById('cardPanel');
+  const body = document.getElementById('cardBody');
+  document.getElementById('cardName').textContent = id === state.id ? 'YOUR CARD' : 'PLAYER';
+  body.innerHTML = '<p style="font-size:11px;color:var(--dim)">loading…</p>';
+  panel.classList.remove('hidden');
+  try {
+    const p = await fetch(API('/api/profile/' + encodeURIComponent(id))).then((r) => r.json());
+    if (!p.found) { body.innerHTML = '<p style="font-size:11px">no card yet — go find something</p>'; return; }
+    document.getElementById('cardName').textContent = (p.name || 'anon').toUpperCase();
+    const next = 100 + p.level * 60;
+    body.innerHTML = `
+      <div class="profrow"><span>level</span><b>${p.level}</b></div>
+      <div class="barwrap"><i style="width:${Math.min(100, (p.xp % next) / next * 100)}%"></i></div>
+      <div class="profrow"><span>found</span><b>${p.finds}</b></div>
+      <div class="profrow"><span>buds</span><b>${p.buds}</b></div>
+      <div class="profrow"><span>hunt rank</span><b>#${p.rank}</b></div>
+      <div class="profrow"><span>badges</span><b>${p.achievements.length}</b></div>
+      <div class="badges">${p.achievements.length ? p.achievements.map((k) => `<span>${k.replace(/_/g, ' ')}</span>`).join('') : '<span style="opacity:.5">none yet</span>'}</div>`;
+  } catch { body.innerHTML = '<p style="font-size:11px">could not load card</p>'; }
+}
+document.getElementById('closeCard').onclick = () => document.getElementById('cardPanel').classList.add('hidden');
 
 function showFind(mesh) {
   const spec = RARITY[mesh.userData.rarity] || RARITY.common;
@@ -1530,9 +1600,18 @@ function grant(u) {
   if (kind === 'outfit' && id === 'goat') { state.cosmetics.goat = true; applyCosmetics(); }
   if (kind === 'hat') { state.cosmetics.hat = id; applyCosmetics(); }
 }
+function pushAch(key) {
+  if (!key || state.ach[key]) return;
+  state.ach[key] = 1;
+  fetch(API('/api/achievements'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: state.id, key }) }).catch(() => {});
+}
+const weekMult = () => (state.week?.kind === 'buds' || state.week?.kind === 'xp' ? 2 : 1);
+const priceMult = () => (state.week?.kind === 'market' ? 0.75 : 1);
+
 function checkAch() {
   for (const a of checkAchievements(prog)) {
     toast(`ACHIEVEMENT · ${a.title}`);
+    pushAch(a.id);
     if (a.xp) addXp(prog, a.xp, levelUp);
     save();
   }
@@ -2158,6 +2237,7 @@ async function toggleFriend(slug) {
   state.friends = on ? [...state.friends, slug] : state.friends.filter((f) => f !== slug);
   fetch(API('/api/friends'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ player: state.id, friend: slug, on }) }).catch(() => {});
   save();
+  if (on) pushAch('crew_up');
   toast(on ? 'friend added' : 'friend removed');
 }
 
@@ -2182,7 +2262,25 @@ document.querySelectorAll('[data-share]').forEach((b) => {
   };
 });
 if (navigator.share) document.getElementById('shareNative')?.classList.remove('hidden');
-document.getElementById('lbLink')?.setAttribute('href', API('/api/leaderboard'));
+document.getElementById('closeBoard').onclick = () => document.getElementById('boardPanel').classList.add('hidden');
+document.getElementById('btnCard').onclick = () => { document.getElementById('pause').classList.add('hidden'); openPlayerCard(state.id); };
+async function openBoard() {
+  document.getElementById('pause').classList.add('hidden');
+  const panel = document.getElementById('boardPanel');
+  const body = document.getElementById('boardBody');
+  panel.classList.remove('hidden');
+  body.innerHTML = '<p style="font-size:11px;color:var(--dim)">loading…</p>';
+  try {
+    const rows = await fetch(API('/api/players')).then((r) => r.json());
+    const board = await fetch(API('/api/leaderboard')).then((r) => r.json());
+    body.innerHTML = board.map((r, i) => `<button class="profrow boardrow" data-name="${r.name}"><span>#${i + 1} ${r.name || 'anon'}</span><b>${r.finds}</b></button>`).join('') || '<p style="font-size:11px">no hunters yet</p>';
+    body.querySelectorAll('.boardrow').forEach((btn) => {
+      const hit = rows.find((p) => p.name === btn.dataset.name);
+      btn.onclick = () => { panel.classList.add('hidden'); if (hit) openPlayerCard(hit.id || hit.name); };
+    });
+  } catch { body.innerHTML = '<p style="font-size:11px">could not load</p>'; }
+}
+document.getElementById('lbLink').onclick = openBoard;
 
 /* ============================ COMMUNITY ============================ */
 const openUrl = (u) => { if (u) window.open(u, '_blank', 'noopener'); else toast('no link set'); };
@@ -2811,6 +2909,11 @@ function animate() {
     grp.visible = dist < 210;
   }
 
+  for (const it of items) {
+    if (it.userData.taken) { it.visible = false; continue; }
+    it.visible = it.position.distanceTo(camera.position) < 135;
+  }
+
   if (window.__smoke) {
     const arr = window.__smoke.geometry.attributes.position;
     for (let i = 0; i < arr.count; i++) {
@@ -3025,6 +3128,8 @@ if (innerWidth < 700) {
   }
 }
 window.__move = move;
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/smokerz-sektion-the-underground/sw.js').catch(() => {});
+window.__look = (yaw, dist) => { camYaw = yaw; if (dist) player.camDist = dist; };
 window.__collect = (m) => collect(m);
 window.__prog = prog;
 window.__community = () => community;

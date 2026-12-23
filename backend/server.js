@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS friends (
   player TEXT, friend TEXT, ts INTEGER, PRIMARY KEY (player, friend)
 );
 CREATE TABLE IF NOT EXISTS announcements (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, body TEXT, ts INTEGER, pinned INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS achievements (player TEXT, key TEXT, ts INTEGER, PRIMARY KEY (player, key));
 `);
 
 const app = express();
@@ -103,7 +104,7 @@ app.post('/api/find', (req, res) => {
 });
 
 app.get('/api/players', (_req, res) => {
-  const rows = db.prepare('SELECT name, x, y, z, cosmetics FROM players ORDER BY updated DESC LIMIT 25').all();
+  const rows = db.prepare('SELECT id, name, x, y, z, cosmetics FROM players ORDER BY updated DESC LIMIT 25').all();
   res.json(rows.map((r) => ({ ...r, cosmetics: (() => { try { return JSON.parse(r.cosmetics); } catch { return {}; } })() })));
 });
 
@@ -189,6 +190,67 @@ app.get('/api/kick/:slug', async (req, res) => {
 app.get('/api/leaderboard', (_req, res) => {
   const rows = db.prepare("SELECT name, buds, json_array_length(collected) AS finds FROM players WHERE name != '' ORDER BY finds DESC, buds DESC LIMIT 10").all();
   res.json(rows);
+});
+
+
+/* ---------------- achievements + weekly event ---------------- */
+const ACH = {
+  first_find: { name: 'First Pull', blurb: 'Find your first item', buds: 25 },
+  ten_finds: { name: 'Sweeper', blurb: 'Find 10 items', buds: 80 },
+  quarter_hunt: { name: 'Quarter Hunt', blurb: 'Find 10 of 40', buds: 120 },
+  full_hunt: { name: 'The GOAT', blurb: 'Find every item', buds: 500 },
+  level_5: { name: 'Known Face', blurb: 'Reach level 5', buds: 100 },
+  level_10: { name: 'Underground Royalty', blurb: 'Reach level 10', buds: 250 },
+  rich_500: { name: 'Buds Heavy', blurb: 'Hold 500 buds', buds: 60 },
+  builder_10: { name: 'Architect', blurb: 'Place 10 blocks', buds: 70 },
+  cartographer: { name: 'Cartographer', blurb: 'Visit all nine districts', buds: 150 },
+  arena_champ: { name: 'Pit Champion', blurb: 'Step into the arena pit', buds: 100 },
+  shopaholic: { name: 'Regular', blurb: 'Buy 5 times from any shop', buds: 60 },
+  crew_up: { name: 'Crewed Up', blurb: 'Add a friend', buds: 40 },
+};
+
+app.post('/api/achievements', (req, res) => {
+  const id = clean(req.body?.id, 40);
+  const key = clean(req.body?.key, 30);
+  if (!id || !/^[a-z0-9_]{2,30}$/.test(key)) return res.json({ ok: false });
+  const had = db.prepare('SELECT 1 FROM achievements WHERE player = ? AND key = ?').get(id, key);
+  if (had) return res.json({ ok: true, fresh: false });
+  db.prepare('INSERT INTO achievements (player, key, ts) VALUES (?, ?, ?)').run(id, key, Date.now());
+  res.json({ ok: true, fresh: true, reward: ACH[key]?.buds || 0, name: ACH[key]?.name || key });
+});
+
+app.get('/api/achievements/:id', (req, res) => {
+  const rows = db.prepare('SELECT key, ts FROM achievements WHERE player = ? ORDER BY ts DESC').all(clean(req.params.id, 40));
+  res.json(rows.map((r) => ({ key: r.key, ts: r.ts, name: ACH[r.key]?.name || r.key, blurb: ACH[r.key]?.blurb || '', buds: ACH[r.key]?.buds || 0 })));
+});
+
+app.get('/api/achievements', (_req, res) => res.json(Object.entries(ACH).map(([key, a]) => ({ key, ...a }))));
+
+// patient-derived level so the server and client agree
+const levelOf = (finds, buds) => 1 + Math.floor(Math.sqrt(Math.max(0, finds) * 2 + Math.max(0, buds) / 25));
+
+app.get('/api/week', (_req, res) => {
+  const week = Math.floor(Date.now() / 604800000);
+  const roster = [
+    { kind: 'buds', label: 'DOUBLE BUDS', blurb: 'every pickup pays double', mult: 2 },
+    { kind: 'mythic', label: 'LEGEND WEEK', blurb: 'rare spawns are denser', mult: 1 },
+    { kind: 'xp', label: 'XP SURGE', blurb: 'double XP on everything', mult: 2 },
+    { kind: 'market', label: 'MARKET WEEK', blurb: 'shops are 25% off', mult: 0.75 },
+  ];
+  res.json({ week, ...roster[week % roster.length] });
+});
+
+app.get('/api/profile/:id', (req, res) => {
+  const row = db.prepare('SELECT id, name, buds, collected, updated FROM players WHERE id = ?').get(clean(req.params.id, 40));
+  if (!row) return res.json({ found: false });
+  let finds = 0;
+  try { finds = JSON.parse(row.collected || '[]').length; } catch {}
+  const ach = db.prepare('SELECT key FROM achievements WHERE player = ?').all(row.id).map((r) => r.key);
+  const rank = db.prepare('SELECT COUNT(*) AS n FROM players WHERE json_array_length(collected) > ?').get(finds).n;
+  res.json({
+    found: true, name: row.name, buds: row.buds, finds, level: levelOf(finds, row.buds),
+    xp: finds * 10 + Math.floor(row.buds / 5), rank: rank + 1, achievements: ach, joined: row.updated,
+  });
 });
 
 /* ---------------- creators + announcements ---------------- */
@@ -370,7 +432,7 @@ const EMOTES = new Set(['wave', 'dance', 'point', 'smoke']);
 const live = new Map();
 const chatHistory = [];
 const MAX_PEERS = 80;
-const WORLD_LIMIT = 420;
+const WORLD_LIMIT = 520;
 
 const clampNum = (v, lo, hi) => {
   const n = Number(v);
