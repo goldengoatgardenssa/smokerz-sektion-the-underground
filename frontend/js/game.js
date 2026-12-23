@@ -1187,7 +1187,7 @@ function updatePlayer(dt) {
     }
   }
 
-  const far = innerWidth < 820 ? 1.3 : 1;
+  const far = innerWidth < 820 ? 1.55 : 1;
   let dist = player.camMode === 0 ? 0.001 : (player.camMode === 2 ? 4.6 : player.camMode === 3 ? 9.4 : 6.4) * far;
   const lift = (player.crouch ? 1.0 : 1.6) + (player.camMode === 0 ? 0.1 : 0);
   if (player.camMode !== 0 && !inside) {
