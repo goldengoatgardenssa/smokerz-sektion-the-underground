@@ -81,3 +81,80 @@ export function ambient(on) {
     }
   } catch {}
 }
+
+// slow two-note pad bed, starts with the world
+let pad = null;
+export function music(on) {
+  try {
+    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+    if (on && !pad) {
+      const gain = ctx.createGain();
+      gain.gain.value = 0.0;
+      gain.connect(ctx.destination);
+      const oscs = [110, 164.8, 220].map((f, i) => {
+        const o = ctx.createOscillator();
+        o.type = i === 2 ? 'sine' : 'triangle';
+        o.frequency.value = f;
+        const g = ctx.createGain();
+        g.gain.value = i === 2 ? 0.25 : 0.5;
+        const lfo = ctx.createOscillator();
+        lfo.frequency.value = 0.05 + i * 0.03;
+        const lg = ctx.createGain();
+        lg.gain.value = 0.22;
+        lfo.connect(lg).connect(g.gain);
+        lfo.start();
+        o.connect(g).connect(gain);
+        o.start();
+        return { o, lfo };
+      });
+      gain.gain.linearRampToValueAtTime(0.05, ctx.currentTime + 4);
+      pad = { gain, oscs };
+    } else if (!on && pad) {
+      pad.oscs.forEach(({ o, lfo }) => { try { o.stop(); lfo.stop(); } catch {} });
+      pad = null;
+    }
+  } catch {}
+}
+
+// vehicle engine hum, pitch follows speed
+let eng = null;
+export function engine(on, speed = 0) {
+  try {
+    if (!ctx) return;
+    if (on && !eng) {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'sawtooth';
+      o.frequency.value = 60;
+      g.gain.value = 0.0001;
+      o.connect(g).connect(ctx.destination);
+      o.start();
+      g.gain.linearRampToValueAtTime(0.05, ctx.currentTime + 0.3);
+      eng = { o, g };
+    } else if (!on && eng) {
+      eng.g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.2);
+      const e = eng; eng = null;
+      setTimeout(() => { try { e.o.stop(); } catch {} }, 260);
+    } else if (on && eng) {
+      eng.o.frequency.setTargetAtTime(52 + Math.min(90, Math.abs(speed) * 4), ctx.currentTime, 0.15);
+      eng.g.gain.setTargetAtTime(0.04 + Math.min(0.05, Math.abs(speed) * 0.003), ctx.currentTime, 0.2);
+    }
+  } catch {}
+}
+
+// UI click
+export function click() {
+  try {
+    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(520, t);
+    o.frequency.exponentialRampToValueAtTime(300, t + 0.05);
+    g.gain.setValueAtTime(0.05, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+    o.connect(g).connect(ctx.destination);
+    o.start(t); o.stop(t + 0.09);
+  } catch {}
+}

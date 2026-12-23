@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS players (
   collected TEXT, inventory TEXT, missions TEXT, blocks TEXT, buds INTEGER DEFAULT 0,
   updated INTEGER
 );
+CREATE TABLE IF NOT EXISTS blocks (player TEXT, x REAL, y REAL, z REAL, m TEXT, ts INTEGER, PRIMARY KEY (player, x, y, z));
 CREATE TABLE IF NOT EXISTS finds (id INTEGER PRIMARY KEY AUTOINCREMENT, player TEXT, item TEXT, ts INTEGER);
 CREATE TABLE IF NOT EXISTS creators (
   image TEXT, featured INTEGER DEFAULT 0, billboard TEXT,
@@ -104,6 +105,55 @@ app.post('/api/find', (req, res) => {
 app.get('/api/players', (_req, res) => {
   const rows = db.prepare('SELECT name, x, y, z, cosmetics FROM players ORDER BY updated DESC LIMIT 25').all();
   res.json(rows.map((r) => ({ ...r, cosmetics: (() => { try { return JSON.parse(r.cosmetics); } catch { return {}; } })() })));
+});
+
+/* ---------------- shared building ---------------- */
+const blockWrites = new Map();
+
+app.get('/api/blocks', (req, res) => {
+  const x = clampNum(req.query.x, -WORLD_LIMIT, WORLD_LIMIT);
+  const z = clampNum(req.query.z, -WORLD_LIMIT, WORLD_LIMIT);
+  const r = Math.min(90, Math.max(8, Number(req.query.r) || 48));
+  const rows = db.prepare(
+    'SELECT player, x, y, z, m FROM blocks WHERE x BETWEEN ? AND ? AND z BETWEEN ? AND ? LIMIT 900'
+  ).all(x - r, x + r, z - r, z + r);
+  res.json(rows);
+});
+
+app.post('/api/blocks', (req, res) => {
+  const id = clean(req.body?.id, 40);
+  if (!id) return res.status(400).json({ error: 'no id' });
+  const now = Date.now();
+  if (now - (blockWrites.get(id) || 0) < 120) return res.json({ ok: true });
+  blockWrites.set(id, now);
+
+  const puts = Array.isArray(req.body?.puts) ? req.body.puts.slice(0, 40) : [];
+  const dels = Array.isArray(req.body?.dels) ? req.body.dels.slice(0, 40) : [];
+  const ins = db.prepare('INSERT OR REPLACE INTO blocks (player, x, y, z, m, ts) VALUES (?, ?, ?, ?, ?, ?)');
+  const del = db.prepare('DELETE FROM blocks WHERE x = ? AND y = ? AND z = ? AND player = ?');
+
+  const cleanPuts = [];
+  for (const p of puts) {
+    const x = Math.round(clampNum(p.x, -WORLD_LIMIT, WORLD_LIMIT));
+    const y = Math.round(clampNum(p.y, -5, 90));
+    const z = Math.round(clampNum(p.z, -WORLD_LIMIT, WORLD_LIMIT));
+    const m = clean(p.m, 12);
+    if (!m) continue;
+    ins.run(id, x, y, z, m, now);
+    cleanPuts.push({ x, y, z, m });
+  }
+  const cleanDels = [];
+  for (const d of dels) {
+    const x = Math.round(clampNum(d.x, -WORLD_LIMIT, WORLD_LIMIT));
+    const y = Math.round(clampNum(d.y, -5, 90));
+    const z = Math.round(clampNum(d.z, -WORLD_LIMIT, WORLD_LIMIT));
+    del.run(x, y, z, id);
+    cleanDels.push({ x, y, z });
+  }
+  if (cleanPuts.length || cleanDels.length) {
+    broadcast({ t: 'blocks', id, puts: cleanPuts, dels: cleanDels });
+  }
+  res.json({ ok: true });
 });
 
 /* ---------------- kick live status (cached proxy) ---------------- */

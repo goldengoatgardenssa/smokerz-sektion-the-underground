@@ -3,7 +3,7 @@ import { createWorld, DISTRICTS, CREW, HALF, CELL, heightAt, onRoad, districtAt,
 import { createHunt, makeChallenges, TYPES, RARITY } from './hunt.js';
 import { blank as blankProg, addXp, checkAchievements, MISSIONS, missionById, xpFor, MAX_LEVEL } from './progression.js';
 import { loadCommunity, buildCommunity, OFFICIAL } from './community.js';
-import { blip, step, ambient } from '../audio/sfx.js';
+import { blip, step, ambient, music, click, engine } from '../audio/sfx.js';
 import { API, WS_URL } from './api.js';
 import { createNPCs } from './npcs.js';
 import { asphalt as texAsphalt, paving as texPaving } from './textures.js';
@@ -1232,6 +1232,7 @@ function toggleVehicle() {
   if (state.inCar) {
     const v = state.inCar;
     state.inCar = null;
+    if (settings.sound) engine(false);
     player.pos.set(v.mesh.position.x + 2.2, heightAt(v.mesh.position.x + 2.2, v.mesh.position.z), v.mesh.position.z);
     rig.visible = true;
     return;
@@ -1249,6 +1250,7 @@ function driveVehicle(dt, ix, iz) {
   const brake = iz < 0;
   const accel = brake ? spec.accel * 1.4 : spec.accel;
   v.speed = lerp(v.speed, iz !== 0 ? -iz * spec.max : 0, clamp(dt * accel, 0, 1));
+  if (settings.sound) engine(true, v.speed);
   const grip = clamp(Math.abs(v.speed) / 6, 0.15, 1);
   v.yaw += ix * spec.steer * grip * dt * Math.sign(v.speed || 1);
   v.mesh.rotation.y = v.yaw;
@@ -1595,16 +1597,9 @@ function refreshGhost() {
   ghost.visible = true;
 }
 
-function placeBlock() {
-  const s = style();
-  const cell = ghostCell();
-  const msg = canBuildAt(cell);
-  if (msg) return toast(msg);
-  for (const [k, v] of Object.entries(s.cost)) {
-    if ((state.inventory[k] || 0) < v) return toast(`need ${v} ${k}`);
-  }
-  for (const [k, v] of Object.entries(s.cost)) state.inventory[k] -= v;
 
+function makeBlockMesh(id) {
+  const s = STYLES.find((x) => x.id === (id || 'wood')) || STYLES[0];
   let m;
   if (s.id === 'lamp') {
     m = new THREE.Group();
@@ -1612,7 +1607,7 @@ function placeBlock() {
     post.position.y = 0.65; m.add(post);
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), buildMat.lamp);
     bulb.position.y = 1.35; m.add(bulb);
-    const lt = new THREE.PointLight('#ffe9a8', 2.6, 12); lt.position.y = 1.4; m.add(lt);
+    const lt = new THREE.PointLight('#ffe9a8', 2.4, 11); lt.position.y = 1.4; m.add(lt);
   } else if (s.id === 'planter') {
     m = new THREE.Group();
     const tub = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.5, 1.2), buildMat.wood);
@@ -1624,11 +1619,77 @@ function placeBlock() {
   } else {
     m = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), buildMat[s.id]);
   }
-  m.position.copy(cell);
   m.castShadow = true; m.receiveShadow = true;
+  m.userData.blockId = s.id;
+  return m;
+}
+
+const remoteBlocks = new Map();
+const blockKey = (x, y, z) => `${x}|${y}|${z}`;
+
+function postBlocks(puts, dels) {
+  fetch(API('/api/blocks'), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id: state.id, puts, dels }),
+  }).catch(() => {});
+}
+
+function addRemoteBlock(b, mine) {
+  const k = blockKey(b.x, b.y, b.z);
+  if (remoteBlocks.has(k)) return;
+  if (mine && state.blocks.some((s2) => s2.x === b.x && s2.y === b.y && s2.z === b.z)) return;
+  const m = makeBlockMesh(b.m);
+  m.position.set(b.x, b.y, b.z);
+  scene.add(m);
+  const s = STYLES.find((x) => x.id === b.m);
+  if (s && s.solid) addBox(m, 2, 2, 2);
+  remoteBlocks.set(k, { mesh: m, x: b.x, y: b.y, z: b.z });
+}
+
+function dropRemoteBlock(x, y, z) {
+  const rec = remoteBlocks.get(blockKey(x, y, z));
+  if (!rec) return;
+  scene.remove(rec.mesh);
+  const col = colliders.find((c) => c.mesh === rec.mesh);
+  if (col) colliders.splice(colliders.indexOf(col), 1);
+  remoteBlocks.delete(blockKey(x, y, z));
+}
+
+let lastChunk = '';
+setInterval(() => {
+  if (!state.playing) return;
+  const cx = Math.round(player.pos.x / 32), cz = Math.round(player.pos.z / 32);
+  const key = cx + ':' + cz;
+  if (key === lastChunk) return;
+  lastChunk = key;
+  fetch(API(`/api/blocks?x=${Math.round(player.pos.x)}&z=${Math.round(player.pos.z)}&r=52`))
+    .then((r) => r.json())
+    .then((rows) => {
+      for (const b of rows) addRemoteBlock(b, b.player === state.id);
+      for (const [k, rec] of remoteBlocks) {
+        if (Math.abs(rec.x - player.pos.x) > 88 || Math.abs(rec.z - player.pos.z) > 88) dropRemoteBlock(rec.x, rec.y, rec.z);
+      }
+    })
+    .catch(() => {});
+}, 2200);
+
+function placeBlock() {
+  const s = style();
+  const cell = ghostCell();
+  const msg = canBuildAt(cell);
+  if (msg) return toast(msg);
+  for (const [k, v] of Object.entries(s.cost)) {
+    if ((state.inventory[k] || 0) < v) return toast(`need ${v} ${k}`);
+  }
+  for (const [k, v] of Object.entries(s.cost)) state.inventory[k] -= v;
+
+  const m = makeBlockMesh(s.id);
+  m.position.copy(cell);
   scene.add(m);
   if (s.solid) addBox(m, 2, 2, 2);
   state.blocks.push({ x: cell.x, y: cell.y, z: cell.z, m: s.id, solid: s.solid ? 1 : 0 });
+  postBlocks([{ x: cell.x, y: cell.y, z: cell.z, m: s.id }], []);
   prog.stats.blocks++;
   if (propertyAt(cell.x, cell.z)?.owner === state.name) {
     bumpMissions('build', 'x');
@@ -1642,10 +1703,11 @@ function placeBlock() {
 
 function removeBlock() {
   const cell = ghostCell();
-  const hit = colliders.find((c) =>
-    Math.abs(c.mesh.position.x - cell.x) < 1.15 && Math.abs(c.mesh.position.z - cell.z) < 1.15 &&
-    Math.abs(c.mesh.position.y - cell.y) < 1.6);
-  const decor = state.blocks.find((b) => !b.solid && Math.abs(b.x - cell.x) < 1.15 && Math.abs(b.z - cell.z) < 1.15);
+  const hit = colliders
+    .filter((c) => Math.abs(c.mesh.position.x - cell.x) < 1.15 && Math.abs(c.mesh.position.z - cell.z) < 1.15 &&
+      Math.abs(c.mesh.position.y - cell.y) < 3.4 && c.mesh.userData.blockId)
+    .sort((a, b) => Math.abs(a.mesh.position.y - cell.y) - Math.abs(b.mesh.position.y - cell.y))[0];
+  const decor = state.blocks.find((b) => !b.solid && Math.abs(b.x - cell.x) < 1.15 && Math.abs(b.z - cell.z) < 1.15 && Math.abs(b.y - cell.y) < 3.4);
   if (!hit && !decor) return toast('nothing to remove');
   if (hit) {
     const rec = state.blocks.find((b) => b.solid && Math.abs(b.x - hit.mesh.position.x) < 0.6 && Math.abs(b.z - hit.mesh.position.z) < 0.6);
@@ -1655,12 +1717,14 @@ function removeBlock() {
       const s = STYLES.find((x) => x.id === rec.m);
       if (s) for (const [k, v] of Object.entries(s.cost)) addRes(k, Math.ceil(v / 2));
       state.blocks.splice(state.blocks.indexOf(rec), 1);
+      postBlocks([], [{ x: rec.x, y: rec.y, z: rec.z }]);
     }
   } else {
     scene.remove(decor.mesh);
     const s = STYLES.find((x) => x.id === decor.m);
     if (s) for (const [k, v] of Object.entries(s.cost)) addRes(k, Math.ceil(v / 2));
     state.blocks.splice(state.blocks.indexOf(decor), 1);
+    postBlocks([], [{ x: decor.x, y: decor.y, z: decor.z }]);
   }
   renderInv(); save(); refreshGhost();
 }
@@ -1858,6 +1922,10 @@ window.__peers = peers;
 window.__scene = scene;
 window.__rig = rig;
 window.__myEmote = (k) => myEmote(k);
+window.__place = () => placeBlock();
+window.__ghost = () => ghostCell();
+window.__remove = () => removeBlock();
+window.__remote = remoteBlocks;
 window.__say = (t) => { if (socket && socket.readyState === 1) socket.send(JSON.stringify({ t: 'chat', text: t })); };
 let socket = null;
 const chatLog = document.getElementById('chatLog');
@@ -1965,6 +2033,9 @@ function myEmote(kind) {
   toast(kind);
 }
 document.querySelectorAll('[data-emote]').forEach((b) => { b.onclick = () => myEmote(b.dataset.emote); });
+document.addEventListener('click', (e) => {
+  if (settings.sound && e.target.closest('button')) click();
+}, { passive: true });
 addEventListener('keydown', (e) => {
   if (!state.playing) return;
   const map = { Digit1: 'wave', Digit2: 'dance', Digit3: 'point', Digit4: 'smoke' };
@@ -1987,6 +2058,9 @@ function connectWS() {
         while (chatLog.children.length > 7) chatLog.firstChild.remove();
       } else if (m.t === 'leave') {
         removePeer(m.id);
+      } else if (m.t === 'blocks') {
+        for (const b of m.puts || []) addRemoteBlock(b, m.id === state.id);
+        for (const d of m.dels || []) dropRemoteBlock(d.x, d.y, d.z);
       } else if (m.t === 'emote') {
         const g2 = peers.get(m.id);
         if (g2) { g2.userData.emote = m.kind; g2.userData.emoteT = 1.6; }
@@ -2708,18 +2782,9 @@ function applySave(data) {
   bodyMat.color.set(state.cosmetics.color || '#39ff9b');
   for (const it of items) if (state.collected.includes(it.userData.id)) { it.userData.taken = true; scene.remove(it); }
   for (const b of data.blocks || []) {
-    let m;
-    if (b.m === 'lamp') {
-      m = new THREE.Group();
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.3, 6), buildMat.wood); post.position.y = 0.65; m.add(post);
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), buildMat.lamp); bulb.position.y = 1.35; m.add(bulb);
-    } else if (b.m === 'planter') {
-      m = new THREE.Group();
-      const tub = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.5, 1.2), buildMat.wood); tub.position.y = 0.25; m.add(tub);
-    } else {
-      m = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), buildMat[b.m] || buildMat.wood);
-    }
-    m.position.set(b.x, b.y, b.z); m.castShadow = true; scene.add(m);
+    const m = makeBlockMesh(b.m);
+    m.position.set(b.x, b.y, b.z);
+    scene.add(m);
     if (b.solid !== 0) addBox(m, 2, 2, 2);
     state.blocks.push(b);
   }
@@ -2747,7 +2812,7 @@ document.getElementById('play').onclick = async () => {
   pollPlayers();
   setInterval(pollPlayers, 8000);
   setTimeout(() => load.classList.add('hidden'), 1100);
-  if (settings.sound) ambient(true);
+  if (settings.sound) { ambient(true); music(true); }
   setInterval(save, 20000);
   mini.classList.toggle('hidden', !miniOn);
   if (!localStorage.getItem('sz-tut')) setTimeout(showTut, 500);
