@@ -318,6 +318,7 @@ billboard(0, 34, 0, ['TRAYS TREES', 'FOUNDER', 'KICK.COM/TRAYSTREES50'], '#e8b53
 
 
 /* ============================ STREET DRESSING ============================ */
+const contact = [];
 {
   const lampPost = new THREE.MeshStandardMaterial({ color: '#20262b', roughness: 0.7, metalness: 0.4 });
   const bulbMat = new THREE.MeshBasicMaterial({ color: '#ffe9a8' });
@@ -487,7 +488,6 @@ billboard(0, 34, 0, ['TRAYS TREES', 'FOUNDER', 'KICK.COM/TRAYSTREES50'], '#e8b53
 
 
 /* ============================ PAVEMENT, CURBS, TREES ============================ */
-const contact = [];
 {
   const curbMat = new THREE.MeshStandardMaterial({ color: '#9aa2a8', roughness: 0.85 });
   const walkMat = new THREE.MeshStandardMaterial({ map: texPaving(), color: '#b9c0c6', roughness: 0.95 });
