@@ -353,6 +353,7 @@ billboard(0, 34, 0, ['TRAYS TREES', 'FOUNDER', 'KICK.COM/TRAYSTREES50'], '#e8b53
       pool.position.set(sx + dir * 0.9, y0 + 0.05, z);
       scene.add(pool);
       addBox(post, 0.4, 0.4, 4.4);
+      contact.push([sx, y0, z, 0.6]);
     }
   }
 
@@ -383,6 +384,7 @@ billboard(0, 34, 0, ['TRAYS TREES', 'FOUNDER', 'KICK.COM/TRAYSTREES50'], '#e8b53
         scene.add(arm);
       }
       addBox({ position: new THREE.Vector3(sx, by, bz) }, 2.1, 0.6, 0.75);
+      contact.push([sx, by, bz, 1.5]);
     }
   }
   for (let z = -47; z <= 47; z += 23) {
@@ -407,6 +409,7 @@ billboard(0, 34, 0, ['TRAYS TREES', 'FOUNDER', 'KICK.COM/TRAYSTREES50'], '#e8b53
         scene.add(bush);
       }
       addBox(tub, 1.1, 1.1, 1.4);
+      contact.push([tx, ty, tz, 0.9]);
     }
   }
 
@@ -486,6 +489,7 @@ billboard(0, 34, 0, ['TRAYS TREES', 'FOUNDER', 'KICK.COM/TRAYSTREES50'], '#e8b53
 /* ============================ PAVEMENT, CURBS, TREES ============================ */
 {
   const curbMat = new THREE.MeshStandardMaterial({ color: '#9aa2a8', roughness: 0.85 });
+  const contact = [];
   const walkMat = new THREE.MeshStandardMaterial({ map: texPaving(), color: '#b9c0c6', roughness: 0.95 });
   const trunkMat = new THREE.MeshStandardMaterial({ color: '#4a3524', roughness: 1 });
   const leafA = new THREE.MeshStandardMaterial({ color: '#2f6b35', roughness: 1, flatShading: true });
@@ -539,10 +543,23 @@ billboard(0, 34, 0, ['TRAYS TREES', 'FOUNDER', 'KICK.COM/TRAYSTREES50'], '#e8b53
       crowns.setMatrixAt(i * 2 + c, mtx);
     }
     addBox({ position: new THREE.Vector3(sx, y, z) }, 0.5, 0.5, 3);
+    contact.push([sx, y, z, 1.3]);
   });
   trunks.instanceMatrix.needsUpdate = true;
   crowns.instanceMatrix.needsUpdate = true;
   scene.add(trunks, crowns);
+
+  // contact shadows: one instanced disc per prop
+  const blobGeo = new THREE.CircleGeometry(0.5, 12);
+  const blobMat = new THREE.MeshBasicMaterial({ color: '#050708', transparent: true, opacity: 0.28, depthWrite: false });
+  const blobs = new THREE.InstancedMesh(blobGeo, blobMat, contact.length);
+  const bq = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+  contact.forEach(([x, y, z, s], i) => {
+    mtx.compose(new THREE.Vector3(x, y + 0.03, z), bq, new THREE.Vector3(s, s, s));
+    blobs.setMatrixAt(i, mtx);
+  });
+  blobs.instanceMatrix.needsUpdate = true;
+  scene.add(blobs);
 }
 
 /* ============================ TIME OF DAY + WEATHER ============================ */
