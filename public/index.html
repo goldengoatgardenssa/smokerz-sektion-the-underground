@@ -2,13 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>SMOKERZ SEKTION: THE UNDERGROUND</title>
 <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#050607">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="theme-color" content="#080b0d">
   <meta property="og:title" content="SMOKERZ SEKTION: THE UNDERGROUND">
   <meta property="og:description" content="Enter the sektion. Build your world. Find your legacy.">
   <meta property="og:image" content="assets/hero.svg">
@@ -27,8 +26,9 @@
   <header id="hud" class="hidden">
     <div class="brand"><img src="assets/mark.svg" alt=""><span>SMOKERZ<b>SEKTION</b></span></div>
     <div class="stat"><b id="buds">0</b><i>buds earned</i></div>
-    <div class="stat"><b id="finds">0</b><i>found / <span id="findTotal">40</span></i></div>
+    <div class="stat"><b id="finds">0</b><i>found / <span id="findTotal">155</span></i></div>
     <div class="stat"><b id="online">1</b><i>online</i></div>
+    <div class="stat hidden" id="comboWrap"><b id="combo">x1</b><i>find combo</i></div>
     <div class="stat" id="missionWrap"><b id="missionStep">1</b><i id="missionText">find the HQ</i></div>
     <div class="stat"><b id="lvl">1</b><i>x <span id="xpTxt">0</span></i><div id="xpBar"><i></i></div></div>
     <div class="stat"><b id="clock">--:--</b><i>world time</i></div>
@@ -124,6 +124,24 @@
         <p class="tagline">ENTER THE SEKTION · BUILD YOUR WORLD<br>FIND YOUR LEGACY</p>
       </div>
       <div class="panel enter">
+        <div id="authBox">
+          <div class="authTabs" role="tablist">
+            <button type="button" id="tabSignin" class="on">sign in</button>
+            <button type="button" id="tabCreate">create account</button>
+            <button type="button" id="tabGuest">guest</button>
+          </div>
+          <div id="authFields">
+            <label class="field">username <input id="authUser" maxlength="20" autocomplete="username" placeholder="your username"></label>
+            <label class="field">password <input id="authPass" type="password" maxlength="128" autocomplete="current-password" placeholder="8+ characters"></label>
+            <label class="field hidden" id="recoverField">recovery code <input id="authRecover" maxlength="20" placeholder="XXXX-XXXX-XXXX"></label>
+            <div class="authRow">
+              <button type="button" id="authGo" class="primary">SIGN IN</button>
+              <button type="button" id="authForgot" class="ghost">forgot?</button>
+            </div>
+          </div>
+          <p class="save" id="authNote">sign in to keep your save on every device</p>
+          <p class="save hidden" id="authWho"></p>
+        </div>
         <label class="field">handle <input id="name" maxlength="16" placeholder="your name"></label>
         <div class="row">
           <div class="col">
@@ -152,7 +170,7 @@
           <button data-share="native" id="shareNative" class="hidden">More</button>
         </div>
         <div class="links">
-          <a href="https://discord.gg/TvJe6BV7ge" target="_blank" rel="noreferrer">Discord</a>
+          <a href="https://discord.gg/UQNa3x7ZUM" target="_blank" rel="noreferrer">Discord</a>
           <a href="https://www.kick.com/traystrees50" target="_blank" rel="noreferrer">Kick</a>
           <button id="lbLink" class="ghost">Leaderboard</button>
           <button id="btnCard" class="ghost">Your card</button>
@@ -187,6 +205,7 @@
       <button class="ghost" id="openWardrobe">wardrobe</button>
       <button class="ghost" id="pauseStreams">watch streams</button>
       <button class="ghost" id="saveNow">save progress</button>
+      <button class="ghost hidden" id="signOut">sign out</button>
       <div class="settings">
         <label>camera speed <input id="setSens" type="range" min="2" max="16" step="1"></label>
         <label>quality <select id="setQuality"><option value="low">low</option><option value="normal">normal</option><option value="high">high</option></select></label>

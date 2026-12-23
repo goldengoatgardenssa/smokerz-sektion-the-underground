@@ -3,11 +3,11 @@
 A browser 3D open world built for the Smokerz Sektion community.
 Presented by **Traystrees50** · welcome code **SELFMADE**.
 
-Six connected districts, a hunt of 156 collectibles across six rarities, driving, building,
+Nine connected districts, a hunt of 155 collectibles (plus a 3-piece puzzle stash) across six rarities, driving, building,
 crafting, property ownership, missions, a creator row wired to a database, and realtime
 presence with chat.
 
-- Discord: https://discord.gg/TvJe6BV7ge
+- Discord: https://discord.gg/UQNa3x7ZUM
 - Kick: https://www.kick.com/traystrees50
 
 ## Quick start
@@ -36,6 +36,16 @@ Node 22+ (uses the built-in `node:sqlite`). Copy `.env.example` → `.env` and s
 | `documentation/` | architecture, controls, admin, hunt, multiplayer notes |
 | `tests/` | smoke test |
 | `releases/` | packaged builds |
+
+## Player accounts
+
+Players can create an account (username + password) or play as guest. Signed-in
+progress cloud-saves to the backend (`/api/auth/*`, `/api/account/save`), so the
+same session loads on any device. Passwords are scrypt-hashed; signup shows a
+one-time recovery code for password resets. On the static GitHub Pages host
+(no API reachable) accounts fall back to a hashed on-device vault and the menu
+says so — deploy the backend (see `deployment/DEPLOY.md`, set `ADMIN_PASS`,
+point the client at it with `scripts/set-api.mjs`) for cross-device cloud saves.
 
 ## Multiplayer
 
@@ -70,7 +80,7 @@ The Greenlands, Goat Estates, The Lost Tunnels, Creator Row, **The Docks** (harb
 container yard, four enterable warehouses), **The Bazaar** (lantern lane, twenty stalls, four buyable
 shops, gate arch) and **The Arena** (wall, bleachers, pit champion payout).
 
-Collectibles spawn across every district with district-weighted rarity (155 seeded, plus admin spawns
+Collectibles spawn across every district with district-weighted rarity (155 seeded, plus the puzzle stash and admin spawns
 via `/api/hunt/custom`). Payouts, XP and shop prices react to the rotating weekly event from `/api/week`.
 
 ## Systems

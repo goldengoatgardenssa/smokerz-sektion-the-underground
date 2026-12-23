@@ -1,7 +1,7 @@
 import express from 'express';
 import { createServer } from 'node:http';
 import { WebSocketServer } from 'ws';
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { writeFileSync, existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
@@ -40,18 +40,35 @@ CREATE TABLE IF NOT EXISTS friends (
 CREATE TABLE IF NOT EXISTS announcements (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, body TEXT, ts INTEGER, pinned INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS achievements (player TEXT, key TEXT, ts INTEGER, PRIMARY KEY (player, key));
 CREATE TABLE IF NOT EXISTS story (player TEXT PRIMARY KEY, step INTEGER DEFAULT 0, ts INTEGER);
+CREATE TABLE IF NOT EXISTS accounts (
+  username TEXT PRIMARY KEY, display TEXT, player_id TEXT UNIQUE,
+  pass_salt TEXT, pass_hash TEXT, recovery_salt TEXT, recovery_hash TEXT,
+  created INTEGER, last_login INTEGER
+);
+CREATE TABLE IF NOT EXISTS account_sessions (
+  token_hash TEXT PRIMARY KEY, username TEXT, expires INTEGER, created INTEGER
+);
+CREATE TABLE IF NOT EXISTS account_saves (
+  username TEXT PRIMARY KEY, payload TEXT, updated INTEGER
+);
 `);
 
 const app = express();
 app.use(express.json({ limit: '512kb' }));
 
-// cross-origin use from the static host (GitHub Pages)
+// cross-origin use from the static host (GitHub Pages) — allowlist only,
+// bearer tokens (no cookies) so credentialed CORS is never needed.
+const ALLOWED_ORIGINS = new Set(
+  (process.env.CORS_ORIGINS || 'https://goldengoatgardenssa.github.io,http://localhost:3400,http://127.0.0.1:3400')
+    .split(',').map((s) => s.trim()).filter(Boolean)
+);
 app.use((req, res, next) => {
-  const origin = req.headers.origin || '*';
-  res.set('access-control-allow-origin', origin);
-  res.set('vary', 'origin');
-  res.set('access-control-allow-credentials', 'true');
-  res.set('access-control-allow-headers', 'content-type');
+  const origin = req.headers.origin || '';
+  if (origin && ALLOWED_ORIGINS.has(origin)) {
+    res.set('access-control-allow-origin', origin);
+    res.set('vary', 'origin');
+  }
+  res.set('access-control-allow-headers', 'content-type,authorization');
   res.set('access-control-allow-methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
   if (req.method === 'OPTIONS') return res.status(204).end();
   next();
@@ -67,9 +84,150 @@ for (const sql of [
 
 const clean = (s, n) => String(s || '').slice(0, n);
 
+/* ---------------- player accounts (sign-in + cloud save) ----------------
+   Username + password (scrypt-hashed), recovery code shown once at signup,
+   bearer session tokens stored only as SHA-256 hashes. Guest play and the
+   legacy guest save below keep working; an account owns its player_id so
+   nobody else can overwrite that save. */
+const USERNAME_RE = /^[a-z0-9_]{3,20}$/;
+const hashSecret = (secret, salt) => scryptSync(String(secret), salt, 64).toString('hex');
+const secretOk = (secret, salt, hash) => {
+  if (!salt || !hash) return false;
+  const a = Buffer.from(hashSecret(secret, salt));
+  const b = Buffer.from(hash);
+  return a.length === b.length && timingSafeEqual(a, b);
+};
+const tokenHash = (t) => createHash('sha256').update(String(t)).digest('hex');
+const authAttempts = new Map(); // ip -> {n, until}
+function authRateLimited(req) {
+  const ip = req.ip || req.socket?.remoteAddress || 'x';
+  const rec = authAttempts.get(ip);
+  return Boolean(rec && rec.until > Date.now());
+}
+function authFailed(req) {
+  const ip = req.ip || req.socket?.remoteAddress || 'x';
+  const rec = authAttempts.get(ip) || { n: 0, until: 0 };
+  rec.n++;
+  if (rec.n >= 8) { rec.until = Date.now() + 10 * 60 * 1000; rec.n = 0; }
+  authAttempts.set(ip, rec);
+}
+function issuePlayerToken(username) {
+  const token = randomBytes(32).toString('hex');
+  db.prepare('INSERT INTO account_sessions (token_hash, username, expires, created) VALUES (?,?,?,?)')
+    .run(tokenHash(token), username, Date.now() + 30 * 24 * 3600 * 1000, Date.now());
+  return token;
+}
+function accountOf(req) {
+  const m = /^Bearer ([a-f0-9]{64})$/.exec(String(req.headers.authorization || ''));
+  if (!m) return null;
+  const row = db.prepare(
+    `SELECT a.username, a.display, a.player_id FROM account_sessions s
+     JOIN accounts a ON a.username = s.username
+     WHERE s.token_hash = ? AND s.expires > ?`
+  ).get(tokenHash(m[1]), Date.now());
+  return row || null;
+}
+const accountOwnerOf = (playerId) =>
+  db.prepare('SELECT username FROM accounts WHERE player_id = ?').get(clean(playerId, 40)) || null;
+
+app.post('/api/auth/register', (req, res) => {
+  if (authRateLimited(req)) return res.status(429).json({ error: 'too many tries — wait a few minutes' });
+  const username = clean(req.body?.username, 20).trim().toLowerCase();
+  const display = clean(req.body?.display, 24).trim() || username;
+  const password = String(req.body?.password || '');
+  if (!USERNAME_RE.test(username)) return res.status(400).json({ error: 'username: 3-20 letters, numbers or _' });
+  if (password.length < 8 || password.length > 128) return res.status(400).json({ error: 'password needs 8+ characters' });
+  if (db.prepare('SELECT 1 FROM accounts WHERE username = ?').get(username)) {
+    return res.status(409).json({ error: 'that username is taken' });
+  }
+  // adopt the guest id the player already has, so their existing save becomes theirs
+  let playerId = clean(req.body?.playerId, 40);
+  if (!/^[a-z0-9_-]{4,40}$/i.test(playerId) || accountOwnerOf(playerId)) {
+    playerId = 'p' + randomBytes(8).toString('hex');
+  }
+  const passSalt = randomBytes(16).toString('hex');
+  const recoveryCode = randomBytes(6).toString('hex').toUpperCase().replace(/(.{4})(.{4})(.{4})/, '$1-$2-$3');
+  const recSalt = randomBytes(16).toString('hex');
+  const now = Date.now();
+  db.prepare(
+    `INSERT INTO accounts (username, display, player_id, pass_salt, pass_hash, recovery_salt, recovery_hash, created, last_login)
+     VALUES (?,?,?,?,?,?,?,?,?)`
+  ).run(username, display, playerId, passSalt, hashSecret(password, passSalt),
+    recSalt, hashSecret(recoveryCode.replace(/-/g, ''), recSalt), now, now);
+  res.json({ ok: true, token: issuePlayerToken(username), username, display, playerId, recoveryCode });
+});
+
+app.post('/api/auth/login', (req, res) => {
+  if (authRateLimited(req)) return res.status(429).json({ error: 'too many tries — wait a few minutes' });
+  const username = clean(req.body?.username, 20).trim().toLowerCase();
+  const row = db.prepare('SELECT * FROM accounts WHERE username = ?').get(username);
+  if (!row || !secretOk(String(req.body?.password || ''), row.pass_salt, row.pass_hash)) {
+    authFailed(req);
+    return res.status(401).json({ error: 'wrong username or password' });
+  }
+  db.prepare('UPDATE accounts SET last_login = ? WHERE username = ?').run(Date.now(), username);
+  res.json({ ok: true, token: issuePlayerToken(username), username, display: row.display, playerId: row.player_id });
+});
+
+app.post('/api/auth/recover', (req, res) => {
+  if (authRateLimited(req)) return res.status(429).json({ error: 'too many tries — wait a few minutes' });
+  const username = clean(req.body?.username, 20).trim().toLowerCase();
+  const code = String(req.body?.recoveryCode || '').replace(/[^a-z0-9]/gi, '').toUpperCase();
+  const password = String(req.body?.password || '');
+  if (password.length < 8 || password.length > 128) return res.status(400).json({ error: 'password needs 8+ characters' });
+  const row = db.prepare('SELECT * FROM accounts WHERE username = ?').get(username);
+  if (!row || !secretOk(code, row.recovery_salt, row.recovery_hash)) {
+    authFailed(req);
+    return res.status(401).json({ error: 'wrong username or recovery code' });
+  }
+  const passSalt = randomBytes(16).toString('hex');
+  const recoveryCode = randomBytes(6).toString('hex').toUpperCase().replace(/(.{4})(.{4})(.{4})/, '$1-$2-$3');
+  const recSalt = randomBytes(16).toString('hex');
+  db.prepare('UPDATE accounts SET pass_salt = ?, pass_hash = ?, recovery_salt = ?, recovery_hash = ? WHERE username = ?')
+    .run(passSalt, hashSecret(password, passSalt), recSalt, hashSecret(recoveryCode.replace(/-/g, ''), recSalt), username);
+  db.prepare('DELETE FROM account_sessions WHERE username = ?').run(username);
+  res.json({ ok: true, token: issuePlayerToken(username), username, display: row.display, playerId: row.player_id, recoveryCode });
+});
+
+app.get('/api/auth/me', (req, res) => {
+  const a = accountOf(req);
+  if (!a) return res.status(401).json({ error: 'signed out' });
+  res.json({ ok: true, username: a.username, display: a.display, playerId: a.player_id });
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  const m = /^Bearer ([a-f0-9]{64})$/.exec(String(req.headers.authorization || ''));
+  if (m) db.prepare('DELETE FROM account_sessions WHERE token_hash = ?').run(tokenHash(m[1]));
+  res.json({ ok: true });
+});
+
+app.get('/api/account/save', (req, res) => {
+  const a = accountOf(req);
+  if (!a) return res.status(401).json({ error: 'sign in first' });
+  const row = db.prepare('SELECT payload, updated FROM account_saves WHERE username = ?').get(a.username);
+  if (!row) return res.json({ found: false });
+  try { return res.json({ found: true, updated: row.updated, save: JSON.parse(row.payload) }); }
+  catch { return res.json({ found: false }); }
+});
+
+app.post('/api/account/save', (req, res) => {
+  const a = accountOf(req);
+  if (!a) return res.status(401).json({ error: 'sign in first' });
+  const payload = JSON.stringify(req.body?.save || {}).slice(0, 400000);
+  db.prepare(
+    `INSERT INTO account_saves (username, payload, updated) VALUES (?,?,?)
+     ON CONFLICT(username) DO UPDATE SET payload = excluded.payload, updated = excluded.updated`
+  ).run(a.username, payload, Date.now());
+  res.json({ ok: true, updated: Date.now() });
+});
+
 app.post('/api/save', (req, res) => {
   const b = req.body || {};
   const id = clean(b.id, 40) || 'anon';
+  const owner = accountOwnerOf(id);
+  if (owner && accountOf(req)?.username !== owner.username) {
+    return res.status(403).json({ error: 'that save belongs to a signed-in account' });
+  }
   db.prepare(
     `INSERT INTO players (id, name, x, y, z, cosmetics, collected, inventory, missions, blocks, buds, updated)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -89,6 +247,10 @@ app.post('/api/save', (req, res) => {
 });
 
 app.get('/api/load/:id', (req, res) => {
+  const owner = accountOwnerOf(req.params.id);
+  if (owner && accountOf(req)?.username !== owner.username) {
+    return res.status(403).json({ found: false, error: 'that save belongs to a signed-in account' });
+  }
   const row = db.prepare('SELECT * FROM players WHERE id = ?').get(clean(req.params.id, 40));
   if (!row) return res.json({ found: false });
   const parse = (v, f) => { try { return JSON.parse(v); } catch { return f; } };
@@ -285,7 +447,7 @@ app.get('/api/profile/:id', (req, res) => {
 });
 
 /* ---------------- creators + announcements ---------------- */
-const ADMIN_PASS = (process.env.ADMIN_PASS || process.env.ADMIN_KEY || 'smoke').trim();
+const ADMIN_PASS = (process.env.ADMIN_PASS || process.env.ADMIN_KEY || '').trim(); // no default: set ADMIN_PASS to enable admin
 const SECRET = process.env.SESSION_SECRET || randomBytes(16).toString('hex');
 const sessions = new Set();
 const cookieOf = (req) => (String(req.headers.cookie || '').match(/(?:^|; )adm=([^;]+)/) || [])[1] || '';
@@ -301,12 +463,12 @@ const adminOk = (req) => {
   const [raw, mac] = c.split('.');
   if (raw && mac && sessions.has(raw) && timingSafeEqual(Buffer.from(sign(raw)), Buffer.from(mac))) return true;
   const key = String(req.headers['x-admin-key'] || req.query.key || '');
-  if (key && key === ADMIN_PASS) return true;
+  if (key && ADMIN_PASS && key === ADMIN_PASS) return true;
   return false;
 };
 
 app.post('/api/admin/login', (req, res) => {
-  if (String(req.body?.pass || '') !== ADMIN_PASS) return res.status(401).json({ error: 'bad password' });
+  if (!ADMIN_PASS || String(req.body?.pass || '') !== ADMIN_PASS) return res.status(401).json({ error: 'bad password' });
   issueSession(res);
   res.json({ ok: true });
 });
@@ -431,7 +593,7 @@ app.delete('/api/announcements/:id', (req, res) => {
 /* seed the real, supplied links only */
 {
   const seed = [
-    { slug: 'traystrees50', name: 'Traystrees50', role: 'FOUNDER', bio: 'Founder of the Sektion. Runs the underground.', kick: 'https://kick.com/traystrees50', discord: 'https://discord.gg/TvJe6BV7ge', color: '#39ff9b', sort: 1 },
+    { slug: 'traystrees50', name: 'Traystrees50', role: 'FOUNDER', bio: 'Founder of the Sektion. Runs the underground.', kick: 'https://kick.com/traystrees50', discord: 'https://discord.gg/UQNa3x7ZUM', color: '#39ff9b', sort: 1 },
     { slug: 'moonbootmurphy', name: 'MoonbootMurphy', role: 'CREATOR', bio: 'Sektion crew.', kick: 'https://www.kick.com/moonbootmurphy', discord: '', color: '#a06bff', sort: 10 },
     { slug: 'wino87', name: 'Wino87', role: 'CREATOR', bio: 'Sektion crew.', kick: 'https://kick.com/wino87', discord: 'https://discord.gg/8gD8Fd8Zbw', color: '#e8b53c', sort: 11 },
     { slug: 'perpertium', name: 'Perpertium', role: 'CREATOR', bio: 'Players Edge.', kick: 'https://kick.com/perpertium', discord: 'https://discord.gg/t4hm7uYP2R', color: '#7fd7ff', sort: 12 },
@@ -440,8 +602,10 @@ app.delete('/api/announcements/:id', (req, res) => {
   const ins = db.prepare(`INSERT INTO creators (slug,name,role,bio,kick,discord,color,sort) VALUES (?,?,?,?,?,?,?,?)
     ON CONFLICT(slug) DO NOTHING`);
   for (const c of seed) ins.run(c.slug, c.name, c.role, c.bio, c.kick, c.discord, c.color, c.sort);
-  db.prepare('INSERT INTO announcements (title, body, ts, pinned) VALUES (?,?,?,1)')
-    .run('Season 1 is live', 'The Underground is open. Hunt, build, drive. Welcome code SELFMADE.', Date.now());
+  if (!db.prepare('SELECT 1 FROM announcements LIMIT 1').get()) {
+    db.prepare('INSERT INTO announcements (title, body, ts, pinned) VALUES (?,?,?,1)')
+      .run('Season 1 is live', 'The Underground is open. Hunt, build, drive. Welcome code SELFMADE.', Date.now());
+  }
 }
 
 /* ---------------- friends ---------------- */

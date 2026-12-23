@@ -1,6 +1,6 @@
 # The Great Smokerz Easter Hunt
 
-156 spawns across twelve types and six rarities, scattered by district weighting: commons everywhere,
+155 spawns plus a 3-piece puzzle stash across twelve types and six rarities, scattered by district weighting: commons everywhere,
 rares in the Greenlands and Lost Tunnels, mythics in the vault.
 
 | rarity | colour | share |

@@ -60,7 +60,7 @@ button.ghost{background:#0a0d0fcc}
 .panel h2:first-child{margin-top:0}
 
 /* cover */
-.cover{flex-direction:column;align-items:stretch;justify-content:flex-start;padding:0;overflow:hidden;background:#050607}
+.cover{flex-direction:column;align-items:stretch;justify-content:flex-start;padding:0;overflow-x:hidden;overflow-y:auto;background:#050607}
 .cover-art{position:absolute;top:0;right:0;bottom:0;width:58%;overflow:hidden;background:#070a09}
 .cover-art img{width:104%;height:100%;object-fit:cover;object-position:46% center;margin-left:-2%;
   filter:saturate(1.35) contrast(1.18) brightness(.92)}
@@ -517,3 +517,34 @@ input,#name{min-height:48px}
 @media (max-width:640px){#plot{top:auto;bottom:calc(320px + env(safe-area-inset-bottom));font-size:9px;padding:4px 10px;flex-direction:column;gap:1px;align-items:center;text-align:center}}
 
 @media (max-width:640px){#weekBar{bottom:calc(330px + env(safe-area-inset-bottom))}#plot{bottom:calc(296px + env(safe-area-inset-bottom))}}
+
+/* ---- accounts + polish pass (2026-12-23) ---- */
+#authBox{border:1px solid #39ff9b33;background:#050d09cc;padding:12px;margin-bottom:14px;border-radius:3px;
+  box-shadow:0 0 24px #39ff9b14 inset,0 10px 30px #0008}
+.authTabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px}
+.authTabs button{padding:9px 4px;font-size:9px}
+.authTabs button.on{background:var(--neon);color:#04120a;font-weight:900;border-color:var(--neon)}
+#authFields{display:grid;gap:9px}
+.authRow{display:grid;grid-template-columns:1fr auto;gap:8px}
+.authRow button{padding:12px}
+#authNote{color:var(--dim);text-transform:none;letter-spacing:.04em}
+#authWho{color:var(--neon)}
+/* matrix rain shimmer over the cover */
+.cover:before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.16;
+  background:repeating-linear-gradient(90deg,transparent 0 26px,#39ff9b22 26px 27px,transparent 27px 54px),
+             repeating-linear-gradient(0deg,transparent 0 18px,#39ff9b14 18px 19px);
+  animation:matrixSlide 7s linear infinite}
+@keyframes matrixSlide{from{background-position:0 0,0 0}to{background-position:0 220px,0 160px}}
+.logo{animation:logoGlow 3.2s ease-in-out infinite}
+@keyframes logoGlow{50%{filter:drop-shadow(0 18px 44px #39ff9b33)}}
+button.primary{transition:transform .12s,box-shadow .12s,background .12s}
+button.primary:hover{transform:translateY(-1px);box-shadow:0 8px 24px #39ff9b33}
+button.primary:active{transform:translateY(1px) scale(.99)}
+.stat b.pop{animation:hudPop .35s ease-out}
+@keyframes hudPop{40%{transform:scale(1.35);color:var(--gold-hi)}}
+#comboWrap b{color:var(--gold);text-shadow:0 0 12px #e8b53c88}
+.find{animation:findIn .3s ease-out,findGlow 1.1s ease-out}
+@keyframes findGlow{from{box-shadow:0 0 0 #39ff9b00}30%{box-shadow:0 0 34px var(--c)}to{box-shadow:0 0 0 transparent}}
+@media (prefers-reduced-motion:reduce){
+  .cover:before,.logo,#smokeOverlay i,.load-crest,.bar i{animation:none !important}
+}

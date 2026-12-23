@@ -7,7 +7,7 @@ export const MISSIONS = [
   { id: 'seeds5', cat: 'HUNT', title: 'Seed run', desc: 'Collect 5 seed packets', type: 'type', types: ['seeds', 'seeds_gold'], need: 5, xp: 60, buds: 40 },
   { id: 'goat4', cat: 'HUNT', title: 'Goat whisperer', desc: 'Find 4 GOAT statues', type: 'type', types: ['goat'], need: 4, xp: 140, buds: 120, unlock: 'hat:crown' },
   { id: 'chest3', cat: 'HUNT', title: 'Chest chaser', desc: 'Open 3 treasure chests', type: 'type', types: ['chest'], need: 3, xp: 120, buds: 110 },
-  { id: 'tour', cat: 'EXPLORE', title: 'Know the map', desc: 'Visit all six districts', type: 'districts', need: 6, xp: 160, buds: 120 },
+  { id: 'tour', cat: 'EXPLORE', title: 'Know the map', desc: 'Visit all nine districts', type: 'districts', need: 9, xp: 160, buds: 120 },
   { id: 'deep', cat: 'EXPLORE', title: 'Go deeper', desc: 'Enter the Lost Tunnels vault', type: 'vault', need: 1, xp: 120, buds: 100 },
   { id: 'puzzle', cat: 'SECRET', title: 'Three levers', desc: 'Solve the lever puzzle underground', type: 'lever', need: 3, xp: 220, buds: 200, unlock: 'deco:pylon' },
   { id: 'race1', cat: 'DRIVE', title: 'Sektion circuit', desc: 'Finish the ring-road time trial under 95s', type: 'trial', need: 1, xp: 180, buds: 150, unlock: 'vehicle:muscle' },

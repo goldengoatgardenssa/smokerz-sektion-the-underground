@@ -6,6 +6,7 @@ import { blank as blankProg, addXp, checkAchievements, MISSIONS, missionById, xp
 import { loadCommunity, buildCommunity, OFFICIAL } from './community.js';
 import { blip, step, ambient, music, click, engine } from '../audio/sfx.js';
 import { API, WS_URL } from './api.js';
+import * as Auth from './auth.js';
 import { createNPCs } from './npcs.js';
 import { asphalt as texAsphalt, paving as texPaving } from './textures.js';
 const D = (id) => DISTRICTS.find((d) => d.id === id);
@@ -1577,12 +1578,31 @@ function stepQuests(typeId) {
   }
 }
 
+let combo = { n: 0, at: 0 };
+function burst(pos, color) {
+  for (let i = 0; i < 16; i++) {
+    const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.07),
+      new THREE.MeshBasicMaterial({ color, transparent: true }));
+    m.position.copy(pos);
+    m.userData.v = new THREE.Vector3((Math.random() - 0.5) * 4, 2.4 + Math.random() * 2.6, (Math.random() - 0.5) * 4);
+    m.userData.life = 1;
+    scene.add(m);
+    bursts.push(m);
+  }
+}
+const bursts = [];
 function collect(mesh) {
   mesh.userData.taken = true;
   mesh.userData.pop = 0;
   state.collected.push(mesh.userData.id);
-  const bud = Math.round((RARITY[mesh.userData.rarity] || RARITY.common).buds * weekMult());
+  const now = performance.now();
+  combo.n = now - combo.at < 20000 ? combo.n + 1 : 1;
+  combo.at = now;
+  const comboBonus = combo.n >= 3 ? Math.min(50, (combo.n - 2) * 5) : 0;
+  const bud = Math.round((RARITY[mesh.userData.rarity] || RARITY.common).buds * weekMult()) + comboBonus;
   state.buds += bud;
+  burst(mesh.position, (RARITY[mesh.userData.rarity] || RARITY.common).color);
+  if (comboBonus) toast(`COMBO x${combo.n} · +${comboBonus} bonus buds`);
   addRes(mesh.userData.typeId, 1);
   discovered(mesh);
   prog.stats.finds++;
@@ -2766,7 +2786,7 @@ const STEPS = [
   { key: 'deliver', text: 'bring 3 seeds to the HQ', done: () => state.missions.deliver === 'done' },
   { key: 'drive', text: 'drive a ride 200m', done: () => (state.missions.driven || 0) > 200 },
   { key: 'build', text: 'place 6 blocks', done: () => state.blocks.length >= 6 },
-  { key: 'tour', text: 'visit all six districts', done: () => Object.keys(state.missions.visited || {}).length >= 6 },
+  { key: 'tour', text: 'visit all nine districts', done: () => Object.keys(state.missions.visited || {}).length >= DISTRICTS.length },
 ];
 function checkMissions() {
   const step = STEPS.find((s) => !state.missions[s.key]);
@@ -2779,8 +2799,18 @@ function checkMissions() {
   }
 }
 function syncHud() {
-  document.getElementById('buds').textContent = state.buds;
+  const budsEl = document.getElementById('buds');
+  if (budsEl.textContent !== String(state.buds)) {
+    budsEl.textContent = state.buds;
+    budsEl.classList.remove('pop'); void budsEl.offsetWidth; budsEl.classList.add('pop');
+  }
   document.getElementById('finds').textContent = huntProgress.found.length;
+  document.getElementById('findTotal').textContent = items.length;
+  const cw = document.getElementById('comboWrap');
+  if (cw) {
+    cw.classList.toggle('hidden', combo.n < 2);
+    document.getElementById('combo').textContent = 'x' + combo.n;
+  }
   const step = STEPS.find((s) => !state.missions[s.key]);
   const idx = step ? STEPS.indexOf(step) + 1 : STEPS.length;
   document.getElementById('missionStep').textContent = `${idx}/${STEPS.length}`;
@@ -2797,10 +2827,20 @@ function payload() {
   };
 }
 function save() {
-  localStorage.setItem('sz-save', JSON.stringify(payload()));
+  const data = payload();
+  try { localStorage.setItem('sz-save', JSON.stringify(data)); } catch {}
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    fetch(API('/api/save'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload()) }).catch(() => {});
+    if (Auth.auth.mode === 'cloud' || Auth.auth.mode === 'device') {
+      Auth.storeAccountSave(data).catch(() => {});
+    }
+    if (Auth.auth.mode !== 'device') {
+      fetch(API('/api/save'), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...(Auth.auth.token ? { authorization: `Bearer ${Auth.auth.token}` } : {}) },
+        body: JSON.stringify(data),
+      }).catch(() => {});
+    }
   }, 900);
 }
 
@@ -2867,6 +2907,8 @@ function animate() {
     }
     if (it.position.distanceToSquared(player.pos) > 3600) continue;
     it.rotation.y += dt * 1.6;
+    const pulse = 1 + Math.sin(performance.now() * 0.004 + it.position.x * 2) * 0.07;
+    it.scale.setScalar(pulse);
     it.position.y = it.userData.base + Math.sin(performance.now() * 0.0022 + it.position.x) * 0.16;
   }
   for (const [id, g] of peers) {
@@ -2891,6 +2933,16 @@ function animate() {
   story.tick(performance.now());
   watchFps(dt);
   updateDust(dt);
+  for (let i = bursts.length - 1; i >= 0; i--) {
+    const b = bursts[i];
+    b.userData.life -= dt * 1.4;
+    b.userData.v.y -= dt * 7;
+    b.position.addScaledVector(b.userData.v, dt);
+    b.rotation.x += dt * 7; b.rotation.y += dt * 9;
+    b.material.opacity = Math.max(0, b.userData.life);
+    if (b.userData.life <= 0) { scene.remove(b); b.geometry.dispose(); b.material.dispose(); bursts.splice(i, 1); }
+  }
+  if (combo.n >= 2 && performance.now() - combo.at > 20000) combo.n = 0;
   if (state.playing && miniatureTick++ % 3 === 0) drawMini();
   if (state.playing && waypoint && !stickId && !inside) {
     const dx = waypoint.x - player.pos.x, dz = waypoint.z - player.pos.z;
@@ -3026,12 +3078,83 @@ for (const el of document.querySelectorAll('[data-crew]')) {
   }).catch(() => {});
 }
 
+
+/* ============================ ACCOUNTS UI ============================ */
+let authTab = 'signin'; // signin | create | guest | recover
+function authSignedIn(session) {
+  document.getElementById('authFields').classList.add('hidden');
+  document.getElementById('authNote').classList.add('hidden');
+  const who = document.getElementById('authWho');
+  who.classList.remove('hidden');
+  who.textContent = `signed in as ${session.username || Auth.auth.username} · ${session.mode === 'cloud' ? 'cloud save on' : 'save kept on this device'}`;
+  document.getElementById('signOut').classList.remove('hidden');
+}
+function setAuthTab(tab) {
+  authTab = tab;
+  for (const [id, t] of [['tabSignin', 'signin'], ['tabCreate', 'create'], ['tabGuest', 'guest']]) {
+    document.getElementById(id).classList.toggle('on', t === tab);
+  }
+  document.getElementById('authFields').classList.toggle('hidden', tab === 'guest');
+  document.getElementById('recoverField').classList.toggle('hidden', tab !== 'recover');
+  document.getElementById('authGo').textContent =
+    tab === 'create' ? 'CREATE ACCOUNT' : tab === 'recover' ? 'RESET PASSWORD' : 'SIGN IN';
+  document.getElementById('authPass').autocomplete = tab === 'signin' ? 'current-password' : 'new-password';
+  document.getElementById('authNote').textContent =
+    tab === 'guest' ? 'guest progress saves on this device only — sign in to keep it everywhere'
+    : tab === 'create' ? 'pick a username + password — your current progress becomes your account save'
+    : tab === 'recover' ? 'enter your recovery code and a new password'
+    : 'sign in to load your saved session';
+}
+document.getElementById('tabSignin').onclick = () => setAuthTab('signin');
+document.getElementById('tabCreate').onclick = () => setAuthTab('create');
+document.getElementById('tabGuest').onclick = () => setAuthTab('guest');
+document.getElementById('authForgot').onclick = () => setAuthTab('recover');
+document.getElementById('authGo').onclick = async () => {
+  const note = document.getElementById('authNote');
+  const username = document.getElementById('authUser').value.trim();
+  const password = document.getElementById('authPass').value;
+  const display = document.getElementById('name').value.trim() || username;
+  if (!/^[a-z0-9_]{3,20}$/i.test(username)) { note.textContent = 'username: 3-20 letters, numbers or _'; return; }
+  if (password.length < 8) { note.textContent = 'password needs 8+ characters'; return; }
+  note.textContent = 'working…';
+  const res = authTab === 'create'
+    ? await Auth.register(username, password, display, state.id)
+    : authTab === 'recover'
+      ? await Auth.recover(username, document.getElementById('authRecover').value, password)
+      : await Auth.login(username, password);
+  if (res.error) { note.textContent = res.error; return; }
+  if (res.playerId) { state.id = res.playerId; localStorage.setItem('sz-id', state.id); }
+  if (res.display) document.getElementById('name').value = res.display;
+  authSignedIn({ username, mode: res.mode });
+  if (res.recoveryCode) {
+    const who = document.getElementById('authWho');
+    who.textContent = `signed in as ${username} · RECOVERY CODE ${res.recoveryCode} — screenshot it, it is shown once`;
+  }
+  toast(`welcome, ${username}`);
+};
+document.getElementById('signOut').onclick = async () => {
+  save();
+  await Auth.signOut();
+  location.reload();
+};
+
 async function boot() {
+  const session = await Auth.restoreSession().catch(() => ({ ok: false }));
+  if (session.ok) {
+    if (session.playerId) { state.id = session.playerId; localStorage.setItem('sz-id', state.id); }
+    if (session.display) document.getElementById('name').value = session.display;
+    authSignedIn(session);
+  } else {
+    const reachable = await Auth.apiReachable().catch(() => false);
+    document.getElementById('authNote').textContent = reachable
+      ? 'sign in to keep your save on every device'
+      : 'accounts on this device for now — cloud sign-in turns on with the game server';
+  }
   const local = localStorage.getItem('sz-save');
   if (local) {
     try { if (JSON.parse(local).id === state.id) document.getElementById('saveNote').textContent = 'local progress found'; } catch {}
   }
-  const remote = await fetch(API(`/api/load/${state.id}`)).then((r) => r.json()).catch(() => ({}));
+  const remote = await fetch(API(`/api/load/${state.id}`), { headers: Auth.auth.token ? { authorization: `Bearer ${Auth.auth.token}` } : {} }).then((r) => r.json()).catch(() => ({}));
   if (remote?.found) document.getElementById('saveNote').textContent = `welcome back ${remote.name || ''} · ${remote.collected?.length || 0} found`;
 }
 boot();
@@ -3068,17 +3191,33 @@ function applySave(data) {
   syncHud(); renderInv();
 }
 
-const LOAD_TIPS = ['waking the underground…', 'warming the neon…', 'counting 40 hidden finds…', 'the goat is watching…'];
+const LOAD_TIPS = ['waking the underground…', 'warming the neon…', 'counting every hidden find…', 'the goat is watching…'];
 document.getElementById('play').onclick = async () => {
   const load = document.getElementById('loading');
   load.classList.remove('hidden');
   document.getElementById('loadTip').textContent = LOAD_TIPS[Math.floor(Math.random() * LOAD_TIPS.length)];
   const name = document.getElementById('name').value.trim();
   state.name = name || 'anon' + Math.floor(Math.random() * 900 + 100);
-  const remote = await fetch(API(`/api/load/${state.id}`)).then((r) => r.json()).catch(() => ({}));
+  const accountSave = await Auth.loadAccountSave().catch(() => null);
+  if (accountSave) applySave(accountSave);
+  const remote = accountSave ? {} : await fetch(API(`/api/load/${state.id}`), { headers: Auth.auth.token ? { authorization: `Bearer ${Auth.auth.token}` } : {} }).then((r) => r.json()).catch(() => ({}));
   if (remote?.found) applySave(remote);
   const local = localStorage.getItem('sz-save');
-  if (local) { try { const p = JSON.parse(local); if (p.id === state.id && (!remote?.found || (p.collected?.length || 0) > (remote.collected?.length || 0))) applySave(p); } catch {} }
+  if (local) {
+    try {
+      const p = JSON.parse(local);
+      const base = accountSave || (remote?.found ? remote : null);
+      if (p.id === state.id && (!base || (p.collected?.length || 0) > (base.collected?.length || 0))) applySave(p);
+      else if (base && p.id === state.id) {
+        // merge: never lose finds or buds from either copy
+        const merged = [...new Set([...(base.collected || []), ...(p.collected || [])])];
+        if (merged.length > (base.collected?.length || 0) || (p.buds || 0) > state.buds) {
+          applySave({ ...base, collected: merged, buds: Math.max(base.buds || 0, p.buds || 0) });
+        }
+      }
+    } catch {}
+  }
+  if (Auth.auth.username) state.name = document.getElementById('name').value.trim() || Auth.auth.username;
   document.getElementById('menu').classList.add('hidden');
   document.getElementById('hud').classList.remove('hidden');
   if (isTouch || matchMedia('(pointer: coarse)').matches || innerWidth < 820) document.getElementById('mobile').classList.remove('hidden');

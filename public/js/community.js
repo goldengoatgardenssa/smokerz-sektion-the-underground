@@ -3,7 +3,7 @@ import { API } from './api.js';
 import * as THREE from 'three';
 
 export const OFFICIAL = {
-  discord: 'https://discord.gg/TvJe6BV7ge',
+  discord: 'https://discord.gg/UQNa3x7ZUM',
   kick: 'https://kick.com/traystrees50',
 };
 

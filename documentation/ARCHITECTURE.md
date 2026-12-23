@@ -5,7 +5,7 @@
 `frontend/js/game.js` owns the loop: three.js renderer, third-person controller, camera rig,
 build/craft, vehicles, saves and UI wiring. It imports:
 
-- `world.js` — terrain, six districts, roads, buildings, chunk groups, colliders, resource nodes
+- `world.js` — terrain, nine districts, roads, buildings, chunk groups, colliders, resource nodes
 - `hunt.js` — collectible types, rarities, spawn scatter, vault puzzle
 - `progression.js` — missions, XP table, achievements, daily/weekly challenges
 - `community.js` — creator row, billboards, portals (fed by `/api/creators`)

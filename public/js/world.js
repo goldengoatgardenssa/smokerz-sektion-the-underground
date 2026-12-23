@@ -1,4 +1,4 @@
-// World graph: six districts on one continuous road network, chunked for culling.
+// World graph: nine districts on one continuous road network, chunked for culling.
 import * as THREE from 'three';
 
 export const HALF = 440;
