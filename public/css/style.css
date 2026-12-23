@@ -489,7 +489,7 @@ input,#name{min-height:48px}
 #wpBar:before{content:"to";font-size:8px;letter-spacing:.16em;text-transform:uppercase;color:#8b979a}
 @media (max-width:640px){#wpBar{width:112px;padding-left:8px}}
 
-#weekBar{position:fixed;left:50%;transform:translateX(-50%);top:58px;z-index:6;padding:4px 12px;border-radius:20px;background:#0a0d0ee6;border:1px solid #ffd54a55;font:10px ui-monospace,monospace;color:#ffd54a;letter-spacing:.06em}
+#weekBar{position:fixed;left:50%;transform:translateX(-50%);top:42px;z-index:6;padding:4px 12px;border-radius:20px;background:#0a0d0ee6;border:1px solid #ffd54a55;font:10px ui-monospace,monospace;color:#ffd54a;letter-spacing:.06em}
 #weekBar b{letter-spacing:.16em}
 .profbody{display:grid;gap:10px;padding:14px;max-height:66vh;overflow:auto}
 .profrow{display:flex;gap:10px;align-items:baseline;justify-content:space-between;font-size:11px;color:var(--dim)}
@@ -510,3 +510,10 @@ input,#name{min-height:48px}
 #pack{gap:6px;flex-wrap:wrap}
 .recipe.short{opacity:.62}
 .recipe.short button{opacity:1}
+
+#plot{position:fixed;left:50%;transform:translateX(-50%);top:76px;z-index:6;display:flex;gap:9px;align-items:baseline;padding:5px 13px;border-radius:18px;background:#080b0ce8;border:1px solid #39ff9b44;font-size:10px;font-family:ui-monospace,monospace;pointer-events:none;max-width:92vw}
+#plot b{color:#39ff9b;letter-spacing:.12em;font-size:9px;white-space:nowrap}
+#plot span{color:#c6d2cd}
+@media (max-width:640px){#plot{top:auto;bottom:calc(320px + env(safe-area-inset-bottom));font-size:9px;padding:4px 10px;flex-direction:column;gap:1px;align-items:center;text-align:center}}
+
+@media (max-width:640px){#weekBar{bottom:calc(330px + env(safe-area-inset-bottom))}#plot{bottom:calc(296px + env(safe-area-inset-bottom))}}

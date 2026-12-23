@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createWorld, DISTRICTS, CREW, HALF, CELL, heightAt, onRoad, districtAt, waterMats } from './world.js';
 import { createHunt, makeChallenges, TYPES, RARITY } from './hunt.js';
+import { createStory } from './story.js';
 import { blank as blankProg, addXp, checkAchievements, MISSIONS, missionById, xpFor, MAX_LEVEL } from './progression.js';
 import { loadCommunity, buildCommunity, OFFICIAL } from './community.js';
 import { blip, step, ambient, music, click, engine } from '../audio/sfx.js';
@@ -149,6 +150,16 @@ const hunt = createHunt({
   onDiscover: (e) => toast(`puzzle solved — the stash opened near the vault (${e?.x?.toFixed(0)}, ${e?.z?.toFixed(0)})`),
 });
 const items = hunt.entries;
+
+const story = createStory({ scene, heightAt, districts: DISTRICTS });
+const PLOT_LINES = [
+  ['TRAYSTREES50', 'Half the crew is shorted and the manifest went missing in the docks. Get it back and we can trace who lifted it.'],
+  ['DOCK CREW', "Manifest is in the BONDED warehouse. Go on, before the cold store thaws."],
+  ['BAZAAR DECODER', "This is cypher-locked. Two hundred buds of work. Pay up and it opens."],
+  ['TUNNEL RELAY', 'Decoder is live, the mast is dead. Someone wants these tunnels quiet.'],
+  ['ARENA KEEPER', 'Nobody runs the Row without the seal. Take it from the pit like everyone else.'],
+  ['MOONBOOTMURPHY', "So it was the Row skimming the runs. Seal's mine now. You want a cut or a hideout?"],
+];
 document.getElementById('findTotal').textContent = items.length;
 
 /* ---------- street npcs + quests ---------- */
@@ -1359,8 +1370,56 @@ function toast(t) {
   toast._t = setTimeout(() => promptEl.classList.add('hidden'), 1600);
 }
 
+function plotText() {
+  const { title, hint } = plotState;
+  document.getElementById('plot').innerHTML = `<b>${title}</b><span>${hint}</span>`;
+}
+
+async function storyBoot() {
+  try {
+    const s = await fetch(API('/api/story/' + encodeURIComponent(state.id))).then((r) => r.json());
+    story.step = s.step || 0;
+    plotState = s.done ? { title: 'THE SUPPLY RUN · done', hint: 'the Row pays you a retainer' } : { title: `THE SUPPLY RUN ${s.step + 1}/${s.total}`, hint: s.beat?.hint || '' };
+    plotText();
+  } catch {}
+}
+
+function advanceStory() {
+  const step = story.step;
+  const beat = story.beat();
+  if (!beat) return;
+  const [who, line] = PLOT_LINES[step] || ['', ''];
+  toast(`${who} · ${line}`, 5200);
+  fetch(API('/api/story'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: state.id, step }) })
+    .then((r) => r.json())
+    .then((res) => {
+      if (!res.ok) return;
+      state.buds += res.reward || 0;
+      story.step = res.step;
+      if (res.done) {
+        state.missions.story = 'done';
+        addRes('chain', 1);
+        pushAch('story_done');
+        plotState = { title: 'THE SUPPLY RUN · done', hint: 'seal delivered · retainer secured' };
+        toast(`SEAL DELIVERED · +${res.reward} buds · gold chain unlocked`, 5000);
+        state.cosmetics.chain = true;
+        applyCosmetics?.();
+      } else {
+        plotState = { title: `THE SUPPLY RUN ${res.step + 1}/${story.beats.length}`, hint: res.next?.hint || '' };
+        toast(`+${res.reward} buds`);
+      }
+      plotText(); syncHud(); save();
+      bumpMissions('story', 1);
+    })
+    .catch(() => toast('story server asleep — try again'));
+}
+
+let plotState = { title: 'THE SUPPLY RUN', hint: '' };
+
 function interact() {
   if (!inside) {
+    const beat = story.nearest(player.pos);
+    if (beat) return advanceStory();
     const npc = npcSys.nearest(player.pos);
     if (npc) return talkTo(npc);
   }
@@ -2829,6 +2888,7 @@ function animate() {
     g.position.y = heightAt(g.position.x, g.position.z);
   }
 
+  story.tick(performance.now());
   watchFps(dt);
   updateDust(dt);
   if (state.playing && miniatureTick++ % 3 === 0) drawMini();
@@ -2852,12 +2912,14 @@ function animate() {
   }
   else if (state.playing && !waypoint && !stickId && !inside) { move.x = 0; move.y = 0; }
   if (state.playing && !inside) {
-    const talk = npcSys.nearest(player.pos);
-    const pick = talk ? null : items.find((i) => !i.userData.taken && i.position.distanceTo(player.pos) < 2.6);
+    const beat = story.nearest(player.pos);
+    const talk = beat ? null : npcSys.nearest(player.pos);
+    const pick = talk || beat ? null : items.find((i) => !i.userData.taken && i.position.distanceTo(player.pos) < 2.6);
     if (pick && !talk && pick.position.distanceTo(player.pos) < 1.7) { collect(pick); buzz(16); }
-    if (talk) hintEl.innerHTML = '<b>E</b> talk to ' + talk.name;
+    if (beat) hintEl.innerHTML = '<b>E</b> ' + beat.text;
+    else if (talk) hintEl.innerHTML = '<b>E</b> talk to ' + talk.name;
     else if (pick) hintEl.innerHTML = '<b>E</b> take ' + pick.userData.name;
-    hintEl.classList.toggle('hidden', !talk && !pick);
+    hintEl.classList.toggle('hidden', !beat && !talk && !pick);
   } else hintEl.classList.add('hidden');
   if (state.playing) npcSys.update(dt, player.pos);
 
@@ -3023,7 +3085,7 @@ document.getElementById('play').onclick = async () => {
   state.playing = true;
   applyCosmetics();
   camYaw = player.yaw + Math.PI;
-  syncHud(); syncJournal(); connectWS();
+  syncHud(); syncJournal(); connectWS(); storyBoot();
   pollPlayers();
   setInterval(pollPlayers, 8000);
   setTimeout(() => load.classList.add('hidden'), 1100);
@@ -3128,6 +3190,7 @@ if (innerWidth < 700) {
   }
 }
 window.__move = move;
+window.__story = story;
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/smokerz-sektion-the-underground/sw.js').catch(() => {});
 window.__look = (yaw, dist) => { camYaw = yaw; if (dist) player.camDist = dist; };
 window.__collect = (m) => collect(m);

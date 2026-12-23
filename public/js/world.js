@@ -354,6 +354,54 @@ export function createWorld(scene, rnd) {
     }
   }
 
+
+  function dressing() {
+    // street furniture + clutter across the districts (cheap, reused materials)
+    const tarp = new THREE.MeshStandardMaterial({ color: '#3c4a41', roughness: 1 });
+    const crate = new THREE.MeshStandardMaterial({ color: '#7b5231', roughness: 0.95 });
+    const rust = new THREE.MeshStandardMaterial({ color: '#8a4d31', roughness: 0.95 });
+    const pipe = new THREE.MeshStandardMaterial({ color: '#5b6266', metalness: 0.5, roughness: 0.7 });
+    const bulb = new THREE.MeshStandardMaterial({ color: '#ffd76b', emissive: '#ffd76b', emissiveIntensity: 1.2 });
+
+    const sektion = DISTRICTS[0];
+    for (let i = 0; i < 14; i++) {
+      const a = rnd() * Math.PI * 2, r = 10 + rnd() * 46;
+      const x = sektion.x + Math.cos(a) * r, z = sektion.z + Math.sin(a) * r;
+      if (Math.abs(x) < 7 || Math.abs(z) < 7) continue;
+      const pick = rnd();
+      if (pick < 0.4) { box(x, z, 2.6, 0.9, 0.9, tarp); box(x, z + 1.2, 0.5, 0.5, 1.5, pipe); }
+      else if (pick < 0.7) { box(x, z, 1.1, 1.1, 0.9, crate); if (rnd() < 0.5) box(x + 0.4, z, 0.9, 0.9, 0.8, crate, { y: heightAt(x, z) + 0.9 }); }
+      else { box(x, z, 0.4, 0.4, 3.2, pipe); box(x, z, 0.8, 0.8, 0.5, bulb, { y: heightAt(x, z) + 3.1 }); }
+    }
+    // docks: pallets, rusted drums, a moored barge silhouette
+    const docks = DISTRICTS.find((d) => d.id === 'docks');
+    for (let i = 0; i < 16; i++) {
+      const x = docks.x + 6 + rnd() * 58, z = docks.z - 52 + rnd() * 104;
+      if (rnd() < 0.5) { box(x, z, 2.4, 1.8, 0.5, crate); box(x, z, 2.2, 1.6, 0.3, crate, { y: heightAt(x, z) + 0.5 }); }
+      else { box(x, z, 1, 1, 1.4, rust); if (rnd() < 0.4) box(x + 1.1, z, 1, 1, 1.4, rust); }
+    }
+    for (let i = 0; i < 5; i++) box(docks.x - 30, docks.z - 52 + i * 26, 12, 17, 4, tarp, { y: heightAt(docks.x - 30, docks.z) - 0.4 });
+    // bazaar: crates, rugs, hanging bulbs over the lane
+    const bz = DISTRICTS.find((d) => d.id === 'bazaar');
+    for (let i = 0; i < 12; i++) {
+      const z = bz.z - 24 + rnd() * 50, x = bz.x + (rnd() < 0.5 ? -7 : 7);
+      box(x, z, 1.4, 1.4, 0.8, crate);
+      if (rnd() < 0.4) box(x, z + 1, 2.4, 0.05, 0.4, M.purple);
+    }
+    // tunnels: debris and wall lanterns
+    const tn = DISTRICTS.find((d) => d.id === 'tunnels');
+    for (let i = 0; i < 14; i++) {
+      const a = rnd() * Math.PI * 2, r = 8 + rnd() * 40;
+      box(tn.x + Math.cos(a) * r, tn.z + Math.sin(a) * r, 1 + rnd(), 1 + rnd(), 0.6, M.cave);
+    }
+    // arena: banners
+    const ar = DISTRICTS.find((d) => d.id === 'arena');
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      box(ar.x + Math.cos(a) * 23, ar.z + Math.sin(a) * 23, 0.2, 2.4, 4, M.purple, { y: heightAt(ar.x, ar.z) + 4 });
+    }
+  }
+
   function sektion() {
     const C = 54;
     for (let bx = -C; bx < C; bx += 18) {
@@ -507,7 +555,7 @@ export function createWorld(scene, rnd) {
   }
 
   sektion(); trap(); green(); estates(); tunnels(); creator();
-  docks(); bazaar(); arena();
+  docks(); bazaar(); arena(); dressing();
   // window strips so towers read as buildings
   {
     const winMat = new THREE.MeshBasicMaterial({ color: '#b8ecff', transparent: true, opacity: 0.5, toneMapped: false });

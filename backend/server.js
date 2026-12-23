@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS friends (
 );
 CREATE TABLE IF NOT EXISTS announcements (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, body TEXT, ts INTEGER, pinned INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS achievements (player TEXT, key TEXT, ts INTEGER, PRIMARY KEY (player, key));
+CREATE TABLE IF NOT EXISTS story (player TEXT PRIMARY KEY, step INTEGER DEFAULT 0, ts INTEGER);
 `);
 
 const app = express();
@@ -192,6 +193,36 @@ app.get('/api/leaderboard', (_req, res) => {
   res.json(rows);
 });
 
+
+
+/* ---------------- story: THE SUPPLY RUN ---------------- */
+const STORY = [
+  { title: 'Bad blood at the HQ', hint: 'talk to Traystrees50 outside the HQ', reward: 60 },
+  { title: 'Pull the manifest', hint: 'crack the BONDED warehouse at the docks', reward: 120 },
+  { title: 'Get it decoded', hint: 'pay the bazaar decoder', reward: 140 },
+  { title: 'Plant the relay', hint: 'set the decoder on the tunnel relay', reward: 180 },
+  { title: 'Take the courier seal', hint: 'win the seal at the arena pit', reward: 220 },
+  { title: 'Run it to Creator Row', hint: 'hand the seal to MoonbootMurphy', reward: 400 },
+];
+
+const storyOf = (id) => (db.prepare('SELECT step FROM story WHERE player = ?').get(id) || { step: 0 }).step;
+
+app.get('/api/story/:id', (req, res) => {
+  const id = clean(req.params.id, 40);
+  const step = storyOf(id);
+  res.json({ step, total: STORY.length, beat: STORY[step] || null, done: step >= STORY.length });
+});
+
+app.post('/api/story', (req, res) => {
+  const id = clean(req.body?.id, 40);
+  const step = Number(req.body?.step) || 0;
+  if (!id) return res.json({ ok: false });
+  if (step !== storyOf(id)) return res.json({ ok: false, step: storyOf(id) });
+  const beat = STORY[step];
+  db.prepare('INSERT INTO story (player, step, ts) VALUES (?, ?, ?) ON CONFLICT(player) DO UPDATE SET step=excluded.step, ts=excluded.ts')
+    .run(id, step + 1, Date.now());
+  res.json({ ok: true, step: step + 1, reward: beat?.reward || 0, done: step + 1 >= STORY.length, next: STORY[step + 1] || null });
+});
 
 /* ---------------- achievements + weekly event ---------------- */
 const ACH = {

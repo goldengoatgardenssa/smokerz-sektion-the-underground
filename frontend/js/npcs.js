@@ -71,6 +71,7 @@ export function createNPCs({ scene, heightAt, addFollower }) {
     return npc;
   };
 
+  spawn(0, -18, 'TRAYSTREES50', '#39ff9b', [[0, -18], [0, -24]]);
   spawn(-13, 12, 'Wino87', '#e8b53c', [[-13, 12], [-13, -14]]);
   spawn(14, -6, 'Murphy', '#a06bff', [[14, -6], [15, 22]]);
   spawn(6, 34, 'LadyLotus', '#39ff9b', [[6, 34], [6, 12]]);
