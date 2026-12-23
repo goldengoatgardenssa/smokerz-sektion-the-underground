@@ -303,3 +303,6 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 
 #emotes{top:auto !important;bottom:196px !important}
 @media (max-width:640px){#emotes{bottom:330px !important}}
+
+#emotes{top:auto !important;bottom:196px !important;height:170px !important;align-content:end}
+@media (max-width:640px){#emotes{height:74px !important;bottom:330px !important}}
