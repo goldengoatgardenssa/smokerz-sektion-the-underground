@@ -909,7 +909,7 @@ function applyCosmetics() {
   }
 }
 
-const player = { pos: new THREE.Vector3(0, 0, 18), vel: new THREE.Vector3(), yaw: Math.PI, onGround: true, speed: 7.2, crouch: false, sprint: false, coyote: 0, camMode: 1, squash: 0, stepT: 0, fovKick: 0 };
+const player = { pos: new THREE.Vector3(0, 0, 18), vel: new THREE.Vector3(), yaw: Math.PI, onGround: true, speed: 7.2, crouch: false, sprint: false, coyote: 0, camMode: 1, squash: 0, stepT: 0, fovKick: 0, camDist: innerWidth < 820 ? 0.82 : 1 };
 const _camBox = new THREE.Box3();
 const _camRay = new THREE.Ray();
 const _camTarget = new THREE.Vector3();
