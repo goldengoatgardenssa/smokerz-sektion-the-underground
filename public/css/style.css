@@ -276,3 +276,25 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 @media (max-width:640px){#mini{top:auto}}
 
 @media (max-width:640px){#mini{left:12px;right:auto;bottom:212px;top:auto}}
+
+#emotes{position:fixed;left:14px;bottom:196px;z-index:6;display:grid;gap:6px}
+#emotes button{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:#05070ad0;color:var(--ink);font-size:15px;cursor:pointer}
+#emotes button:hover{border-color:var(--neon)}
+#streamPanel{position:fixed;inset:0;z-index:20;background:#040607e6;display:grid;place-items:center;padding:18px}
+.streamBox{width:min(1100px,96vw);height:min(680px,88vh);background:#080b0d;border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;overflow:hidden}
+.streamBox header{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);font-size:11px;letter-spacing:.16em;text-transform:uppercase}
+.streamBox header button{background:transparent;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:6px 10px;font:inherit;cursor:pointer}
+.streamMain{flex:1;display:grid;grid-template-columns:1fr 220px;min-height:0}
+#streamFrame{width:100%;height:100%;border:0;background:#000}
+#streamList{overflow:auto;border-left:1px solid var(--line);display:flex;flex-direction:column}
+.streamRow{display:flex;justify-content:space-between;gap:8px;align-items:center;background:transparent;border:0;border-bottom:1px solid #14191d;color:var(--ink);font:inherit;font-size:11px;padding:10px;cursor:pointer;text-align:left}
+.streamRow.active{background:#0f1417;color:var(--neon)}
+.streamRow .dot{color:var(--dim);font-size:9px;letter-spacing:.1em}
+.streamRow.live .dot{color:#ff5b5b}
+@media (max-width:720px){
+  .streamMain{grid-template-columns:1fr}
+  #streamList{flex-direction:row;overflow-x:auto;border-left:0;border-top:1px solid var(--line)}
+  .streamRow{flex:0 0 auto;border-bottom:0;border-right:1px solid #14191d}
+  #emotes{grid-template-columns:repeat(4,34px);bottom:auto;top:150px}
+  #emotes button{width:34px;height:34px;font-size:13px}
+}

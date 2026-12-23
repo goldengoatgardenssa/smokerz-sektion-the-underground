@@ -106,6 +106,36 @@ app.get('/api/players', (_req, res) => {
   res.json(rows.map((r) => ({ ...r, cosmetics: (() => { try { return JSON.parse(r.cosmetics); } catch { return {}; } })() })));
 });
 
+/* ---------------- kick live status (cached proxy) ---------------- */
+const kickCache = new Map();
+app.get('/api/kick/:slug', async (req, res) => {
+  const slug = String(req.params.slug || '').toLowerCase();
+  if (!/^[a-z0-9_]{2,30}$/.test(slug)) return res.status(400).json({ error: 'bad slug' });
+  const hit = kickCache.get(slug);
+  if (hit && Date.now() - hit.at < 20000) return res.json(hit.data);
+  let data = { slug, live: null, title: '', viewers: 0, url: `https://kick.com/${slug}` };
+  try {
+    const r = await fetch(`https://kick.com/api/v2/channels/${slug}`, {
+      headers: { 'user-agent': 'Mozilla/5.0 (compatible; smokerz-ug/1.0)', accept: 'application/json' },
+      signal: AbortSignal.timeout(6000),
+    });
+    if (r.ok) {
+      const j = await r.json();
+      const ls = j.livestream || null;
+      data = {
+        slug,
+        live: Boolean(ls),
+        title: (ls && ls.session_title) || j.user?.bio || '',
+        viewers: (ls && ls.viewer_count) || 0,
+        thumb: (ls && ls.thumbnail?.url) || j.banner_image?.url || '',
+        url: `https://kick.com/${slug}`,
+      };
+    }
+  } catch {}
+  kickCache.set(slug, { at: Date.now(), data });
+  res.json(data);
+});
+
 app.get('/api/leaderboard', (_req, res) => {
   const rows = db.prepare("SELECT name, buds, json_array_length(collected) AS finds FROM players WHERE name != '' ORDER BY finds DESC, buds DESC LIMIT 10").all();
   res.json(rows);
@@ -286,12 +316,22 @@ app.post('/api/friends', (req, res) => {
 /* ---------------- realtime ---------------- */
 const server = createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws' });
+const EMOTES = new Set(['wave', 'dance', 'point', 'smoke']);
 const live = new Map();
+const chatHistory = [];
+const MAX_PEERS = 80;
+const WORLD_LIMIT = 420;
+
+const clampNum = (v, lo, hi) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : 0;
+};
 
 wss.on('connection', (ws) => {
   ws.state = { id: '', name: 'guest', x: 0, y: 0, z: 0, yaw: 0, color: '#39ff9b' };
   live.set(ws, ws.state);
-  ws.send(JSON.stringify({ t: 'welcome', count: live.size }));
+  if (live.size > MAX_PEERS) { ws.close(); return; }
+  ws.send(JSON.stringify({ t: 'welcome', count: live.size, history: chatHistory.slice(-12) }));
 
   ws.on('message', (raw) => {
     let m;
@@ -301,19 +341,35 @@ wss.on('connection', (ws) => {
       ws.state.name = clean(m.name, 20) || 'guest';
       ws.state.color = clean(m.color, 12) || '#39ff9b';
       ws.state.x = Number(m.x) || 0; ws.state.z = Number(m.z) || 0;
+      broadcast({ t: 'join', id: ws.state.id, name: ws.state.name });
+      ws.send(JSON.stringify({ t: 'you', id: ws.state.id }));
     } else if (m.t === 'pos') {
-      ws.state.x = Number(m.x) || 0; ws.state.y = Number(m.y) || 0;
-      ws.state.z = Number(m.z) || 0; ws.state.yaw = Number(m.yaw) || 0;
+      ws.state.x = clampNum(m.x, -WORLD_LIMIT, WORLD_LIMIT);
+      ws.state.y = clampNum(m.y, -5, 90);
+      ws.state.z = clampNum(m.z, -WORLD_LIMIT, WORLD_LIMIT);
+      ws.state.yaw = clampNum(m.yaw, -7, 7);
+    } else if (m.t === 'emote') {
+      const kind = clean(m.kind, 12);
+      if (!EMOTES.has(kind)) return;
+      ws.state.emote = kind;
+      ws.state.emoteAt = Date.now();
+      broadcast({ t: 'emote', id: ws.state.id, kind });
     } else if (m.t === 'chat') {
       const text = clean(m.text, 160).replace(/[<>]/g, '');
       if (!text) return;
       const now = Date.now();
       if (now - (ws.lastChat || 0) < 900) return;
       ws.lastChat = now;
-      broadcast({ t: 'chat', name: ws.state.name, text, ts: now });
+      const line = { name: ws.state.name, text, ts: now };
+      chatHistory.push(line);
+      if (chatHistory.length > 40) chatHistory.shift();
+      broadcast({ t: 'chat', ...line });
     }
   });
-  ws.on('close', () => live.delete(ws));
+  ws.on('close', () => {
+    live.delete(ws);
+    if (ws.state.id) broadcast({ t: 'leave', id: ws.state.id, name: ws.state.name });
+  });
   ws.on('error', () => live.delete(ws));
 });
 
@@ -323,8 +379,14 @@ function broadcast(obj) {
 }
 
 setInterval(() => {
-  const people = [...live.values()].filter((s) => s.id).map((s) => ({ id: s.id, name: s.name, x: s.x, y: s.y, z: s.z, yaw: s.yaw, color: s.color }));
-  broadcast({ t: 'peers', n: live.size, people });
-}, 140);
+  const now = Date.now();
+  const people = [...live.values()]
+    .filter((s) => s.id)
+    .map((s) => ({
+      id: s.id, name: s.name, x: s.x, y: s.y, z: s.z, yaw: s.yaw, color: s.color,
+      emote: now - (s.emoteAt || 0) < 4000 ? s.emote : '',
+    }));
+  broadcast({ t: 'peers', n: people.length + 1, people });
+}, 120);
 
 server.listen(PORT, () => console.log(`[underground] http://localhost:${PORT}  · realtime on /ws`));

@@ -564,6 +564,7 @@ const contact = [];
 
 /* ============================ TIME OF DAY + WEATHER ============================ */
 const skyState = { t: 0.32, rain: 0, wind: 1 };
+let skyTick = 0;
 const SKY_KEYS = [
   { t: 0.0, top: '#0a1626', mid: '#183049', low: '#25404f', sun: '#8fb8ff', sunI: 0.25, hemi: 0.7 },
   { t: 0.25, top: '#123a57', mid: '#5f9ec0', low: '#c8d8c9', sun: '#fff0d0', sunI: 2.4, hemi: 2.1 },
@@ -1175,6 +1176,16 @@ function updatePlayer(dt) {
   } else {
     legL.rotation.x = swing; legR.rotation.x = -swing;
     armL.rotation.x = -swing * 0.7; armR.rotation.x = swing * 0.7;
+  }
+
+  if (player.emoteT > 0) {
+    player.emoteT -= dt;
+    const et = performance.now() * 0.006;
+    if (player.emote === 'wave') { armL.rotation.z = 2.3 + Math.sin(et * 3) * 0.4; }
+    else if (player.emote === 'dance') { armL.rotation.z = Math.sin(et) * 1.1; armR.rotation.z = -Math.sin(et) * 1.1; rig.rotation.y += dt * 3; }
+    else if (player.emote === 'point') { armR.rotation.x = -1.4; }
+    else if (player.emote === 'smoke') { armL.rotation.x = -1.1; }
+    if (player.emoteT <= 0) { armL.rotation.set(0, 0, 0); armR.rotation.set(0, 0, 0); }
   }
 
   // footsteps: dust + click, paced by cadence
@@ -1843,6 +1854,11 @@ document.getElementById('closeWardrobe').onclick = () => {
 
 /* ============================ REALTIME MULTIPLAYER ============================ */
 const peers = new Map();
+window.__peers = peers;
+window.__scene = scene;
+window.__rig = rig;
+window.__myEmote = (k) => myEmote(k);
+window.__say = (t) => { if (socket && socket.readyState === 1) socket.send(JSON.stringify({ t: 'chat', text: t })); };
 let socket = null;
 const chatLog = document.getElementById('chatLog');
 const chatInput = document.getElementById('chatInput');
@@ -1860,22 +1876,66 @@ function nameSprite(text, color) {
   return new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
 }
 
+const PEER_EMOTE = { wave: 0, dance: 0, point: 0, smoke: 0 };
+
+function makeAvatar(color) {
+  const g = new THREE.Group();
+  const cloth = new THREE.MeshStandardMaterial({ color, roughness: 0.85 });
+  const skin = new THREE.MeshStandardMaterial({ color: '#c98d63', roughness: 0.9 });
+  const dark = new THREE.MeshStandardMaterial({ color: '#20262b', roughness: 0.95 });
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.7, 0.34), cloth);
+  torso.position.y = 1.02; torso.castShadow = true; g.add(torso);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.4, 0.4), skin);
+  head.position.y = 1.62; head.castShadow = true; g.add(head);
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.1, 0.43), dark)).position.y = 1.85;
+  for (const sx of [-0.16, 0.16]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.5, 0.2), dark);
+    leg.position.set(sx, 0.42, 0); g.add(leg);
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.38), new THREE.MeshStandardMaterial({ color: '#eef2ee', roughness: 0.8 }));
+    shoe.position.set(sx, 0.06, 0.05); g.add(shoe);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.5, 0.17), cloth);
+    arm.position.set(sx * 2.6, 0.98, 0);
+    arm.userData.arm = true;
+    g.add(arm);
+  }
+  g.userData.arms = g.children.filter((c) => c.userData.arm);
+  return g;
+}
+
+function bubble(text) {
+  const c = document.createElement('canvas');
+  c.width = 384; c.height = 96;
+  const x = c.getContext('2d');
+  x.fillStyle = 'rgba(6,10,12,.92)';
+  x.beginPath();
+  x.roundRect(4, 4, 376, 62, 18);
+  x.fill();
+  x.fillStyle = '#e9f3ec';
+  x.font = '600 26px ui-sans-serif,sans-serif';
+  x.textAlign = 'center';
+  const clipped = text.length > 40 ? text.slice(0, 38) + '…' : text;
+  x.fillText(clipped, 192, 44);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 function addPeer(p) {
   if (!p.id || p.id === state.id) return;
   let e = peers.get(p.id);
   if (!e) {
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.6, 3, 10), new THREE.MeshStandardMaterial({ color: p.color || '#7fd7ff', transparent: true, opacity: 0.9 }));
-    body.position.y = 1; g.add(body);
+    const g = makeAvatar(p.color || '#7fd7ff');
     const label = nameSprite(p.name, p.color || '#7fd7ff');
-    label.position.y = 2.1; label.scale.set(1.6, 0.4, 1); g.add(label);
-    g.userData = { target: new THREE.Vector3(p.x, p.y, p.z), name: p.name };
+    label.position.y = 2.12; label.scale.set(1.6, 0.4, 1); g.add(label);
+    g.userData = { ...g.userData, target: new THREE.Vector3(p.x, p.y, p.z), name: p.name, label, emote: '', emoteT: 0, bubble: null };
     scene.add(g);
     e = g;
     peers.set(p.id, g);
   }
   e.userData.target.set(p.x, p.y, p.z);
   e.userData.name = p.name;
+  e.userData.yaw = p.yaw || 0;
+  if (p.emote && e.userData.emote !== p.emote) { e.userData.emote = p.emote; e.userData.emoteT = 1.6; }
   e.visible = true;
 }
 
@@ -1886,6 +1946,31 @@ function removePeer(id) {
   peers.delete(id);
 }
 
+function peerSay(name, text) {
+  for (const [, g] of peers) {
+    if (g.userData.name !== name) continue;
+    g.userData.label.material.map = bubble(text);
+    g.userData.label.scale.set(2.4, 0.6, 1);
+    clearTimeout(g.userData.bubble);
+    g.userData.bubble = setTimeout(() => {
+      g.userData.label.material.map = nameSprite(name, '#7fd7ff');
+      g.userData.label.scale.set(1.6, 0.4, 1);
+    }, 5000);
+  }
+}
+
+function myEmote(kind) {
+  if (socket?.readyState === 1) socket.send(JSON.stringify({ t: 'emote', kind }));
+  player.emote = kind; player.emoteT = 1.6;
+  toast(kind);
+}
+document.querySelectorAll('[data-emote]').forEach((b) => { b.onclick = () => myEmote(b.dataset.emote); });
+addEventListener('keydown', (e) => {
+  if (!state.playing) return;
+  const map = { Digit1: 'wave', Digit2: 'dance', Digit3: 'point', Digit4: 'smoke' };
+  if (map[e.code]) myEmote(map[e.code]);
+});
+
 function connectWS() {
   try {
     socket = new WebSocket(WS_URL());
@@ -1893,7 +1978,19 @@ function connectWS() {
     socket.onmessage = (ev) => {
       let m;
       try { m = JSON.parse(ev.data); } catch { return; }
-      if (m.t === 'peers') {
+      if (m.t === 'welcome' && m.history) {
+        for (const line of m.history) {
+          const l = document.createElement('div');
+          l.innerHTML = `<b>${line.name}</b> ${line.text}`;
+          chatLog.appendChild(l);
+        }
+        while (chatLog.children.length > 7) chatLog.firstChild.remove();
+      } else if (m.t === 'leave') {
+        removePeer(m.id);
+      } else if (m.t === 'emote') {
+        const g2 = peers.get(m.id);
+        if (g2) { g2.userData.emote = m.kind; g2.userData.emoteT = 1.6; }
+      } else if (m.t === 'peers') {
         document.getElementById('online').textContent = m.n;
         const ids = new Set();
         for (const p of m.people) { if (p.id === state.id) continue; ids.add(p.id); addPeer(p); }
@@ -1903,6 +2000,7 @@ function connectWS() {
         line.innerHTML = `<b>${m.name}</b> ${m.text}`;
         chatLog.appendChild(line);
         while (chatLog.children.length > 7) chatLog.firstChild.remove();
+        peerSay(m.name, m.text);
       }
     };
     socket.onclose = () => setTimeout(connectWS, 4000);
@@ -1984,7 +2082,14 @@ function openProfile(c) {
   document.getElementById('pBio').textContent = c.bio || '';
   const box = document.getElementById('pLinks');
   box.innerHTML = '';
-  for (const [label, url] of [['WATCH', c.kick], ['DISCORD', c.discord], ['SOCIAL', c.social]]) {
+  if (c.kick) {
+    const w = document.createElement('button');
+    w.className = 'primary';
+    w.textContent = 'WATCH IN GAME';
+    w.onclick = () => openStreams(String(c.kick).split('/').pop());
+    box.appendChild(w);
+  }
+  for (const [label, url] of [['KICK PAGE', c.kick], ['DISCORD', c.discord], ['SOCIAL', c.social]]) {
     if (!url) continue;
     const b = document.createElement('button');
     b.className = 'primary';
@@ -2154,6 +2259,52 @@ document.getElementById('closeJournal').onclick = () => {
   state.playing = true;
 };
 const ACHIEVEMENT_COUNT = 10;
+
+
+/* ============================ STREAMS ============================ */
+const streamPanel = document.getElementById('streamPanel');
+const streamFrame = document.getElementById('streamFrame');
+const streamList = document.getElementById('streamList');
+const streamTitle = document.getElementById('streamTitle');
+
+async function openStreams(slug) {
+  streamPanel.classList.remove('hidden');
+  state.playing = false;
+  streamList.innerHTML = '';
+  const roster = creatorsDB.length ? creatorsDB : [{ slug: 'traystrees50', name: 'Traystrees50', kick: 'traystrees50' }];
+  for (const c of roster) {
+    const handle = (c.kick || c.slug || '').split('/').pop();
+    if (!handle) continue;
+    const row = document.createElement('button');
+    row.className = 'streamRow';
+    row.innerHTML = `<b>${c.name || handle}</b><span class="dot"></span>`;
+    row.onclick = () => loadStream(handle, c.name);
+    streamList.appendChild(row);
+    fetch(API(`/api/kick/${handle}`)).then((r) => r.json()).then((d) => {
+      if (d.live) row.classList.add('live');
+      else row.classList.add('off');
+      row.querySelector('.dot').textContent = d.live ? `LIVE · ${d.viewers}` : 'offline';
+    }).catch(() => {});
+  }
+  const first = slug || (roster[0] && (roster[0].kick || roster[0].slug)) || 'traystrees50';
+  loadStream(String(first).split('/').pop(), roster[0]?.name);
+}
+
+function loadStream(handle, name) {
+  streamTitle.textContent = `${name || handle} · kick.com/${handle}`;
+  streamFrame.src = `https://player.kick.com/${handle}?autoplay=true&muted=false`;
+  [...streamList.children].forEach((b) => b.classList.toggle('active', b.textContent.startsWith(name || handle)));
+}
+
+document.getElementById('closeStream').onclick = () => {
+  streamPanel.classList.add('hidden');
+  streamFrame.src = 'about:blank';
+  state.playing = true;
+};
+document.getElementById('openStreams').onclick = () => openStreams();
+document.getElementById('pauseStreams').onclick = () => { document.getElementById('pause').classList.add('hidden'); openStreams(); };
+window.__openStreams = openStreams;
+
 
 /* ============================ MINIMAP ============================ */
 const mini = document.getElementById('mini');
@@ -2402,13 +2553,27 @@ function animate() {
       }
       continue;
     }
+    if (it.position.distanceToSquared(player.pos) > 3600) continue;
     it.rotation.y += dt * 1.6;
     it.position.y = it.userData.base + Math.sin(performance.now() * 0.0022 + it.position.x) * 0.16;
   }
-  for (const g of peers.values()) {
-    g.position.lerp(g.userData.target, clamp(dt * 6, 0, 1));
-    const me = state.friends.includes(g.userData.name);
-    g.children[0].material.emissive?.set(me ? '#e8b53c' : '#000000');
+  for (const [id, g] of peers) {
+    const d = g.position.distanceTo(player.pos);
+    if (d > 140) { g.visible = false; continue; }
+    g.visible = true;
+    g.position.lerp(g.userData.target, clamp(dt * (d > 40 ? 3 : 8), 0, 1));
+    if (g.userData.yaw !== undefined) g.rotation.y = g.userData.yaw;
+    const em = g.userData.emote;
+    if (g.userData.emoteT > 0) {
+      g.userData.emoteT -= dt;
+      const t = performance.now() * 0.006;
+      if (em === 'wave') { g.userData.arms[0].rotation.z = 2.3 + Math.sin(t * 3) * 0.4; g.userData.arms[1].rotation.z = -0.1; }
+      else if (em === 'dance') { g.rotation.y += dt * 5; g.userData.arms.forEach((a, i) => { a.rotation.z = Math.sin(t + i) * 1.2; }); }
+      else if (em === 'point') { g.userData.arms[1].rotation.x = -1.4; }
+      else if (em === 'smoke') { g.userData.arms[0].rotation.x = -1.1; }
+      if (g.userData.emoteT <= 0) g.userData.arms.forEach((a) => { a.rotation.set(0, 0, 0); });
+    }
+    g.position.y = heightAt(g.position.x, g.position.z);
   }
 
   updateDust(dt);
@@ -2422,9 +2587,10 @@ function animate() {
   } else hintEl.classList.add('hidden');
   if (state.playing) npcSys.update(dt, player.pos);
 
-  // time of day
+  // time of day (sky repainted ~10x/s, not per frame)
   skyState.t = (skyState.t + dt / 480) % 1;
-  paintSky();
+  skyTick += dt;
+  if (skyTick > 0.1) { skyTick = 0; paintSky(); }
   clockEl.textContent = (() => {
     const mins = Math.floor(skyState.t * 1440);
     const h = String(Math.floor(mins / 60)).padStart(2, '0');

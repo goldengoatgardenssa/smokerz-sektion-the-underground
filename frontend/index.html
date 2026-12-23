@@ -32,10 +32,26 @@
     <button id="btnWeather" class="ghost">rain</button>
     <button id="btnMenu" class="ghost">menu</button>
     <button id="btnMini" class="ghost">map</button>
+    <button id="openStreams" class="ghost">streams</button>
   </header>
 
   <div id="prompt" class="hidden"></div>
   <div id="hint" class="hidden"></div>
+  <div id="emotes">
+    <button data-emote="wave" title="wave">👋</button>
+    <button data-emote="dance" title="dance">🕺</button>
+    <button data-emote="point" title="point">👉</button>
+    <button data-emote="smoke" title="smoke">💨</button>
+  </div>
+  <div id="streamPanel" class="hidden">
+    <div class="streamBox">
+      <header><b id="streamTitle"></b><button id="closeStream">close</button></header>
+      <div class="streamMain">
+        <iframe id="streamFrame" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen frameborder="0"></iframe>
+        <aside id="streamList"></aside>
+      </div>
+    </div>
+  </div>
   <canvas id="mini" width="150" height="150" class="hidden"></canvas>
   <div id="tut" class="hidden">
     <div class="tutCard">
@@ -135,6 +151,7 @@
       <h2>SEKTION PAUSED</h2>
       <button class="primary" id="resume">resume</button>
       <button class="ghost" id="openWardrobe">wardrobe</button>
+      <button class="ghost" id="pauseStreams">watch streams</button>
       <button class="ghost" id="saveNow">save progress</button>
       <div class="settings">
         <label>camera speed <input id="setSens" type="range" min="2" max="16" step="1"></label>
