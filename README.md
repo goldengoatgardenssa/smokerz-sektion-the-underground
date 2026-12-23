@@ -8,7 +8,7 @@ crafting, property ownership, missions, a creator row wired to a database, and r
 presence with chat.
 
 - Discord: https://discord.gg/TvJe6BV7ge
-- Kick: https://kick.com/traystrees50
+- Kick: https://www.kick.com/traystrees50
 
 ## Quick start
 

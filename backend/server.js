@@ -339,7 +339,7 @@ app.delete('/api/announcements/:id', (req, res) => {
 {
   const seed = [
     { slug: 'traystrees50', name: 'Traystrees50', role: 'FOUNDER', bio: 'Founder of the Sektion. Runs the underground.', kick: 'https://kick.com/traystrees50', discord: 'https://discord.gg/TvJe6BV7ge', color: '#39ff9b', sort: 1 },
-    { slug: 'moonbootmurphy', name: 'MoonbootMurphy', role: 'CREATOR', bio: 'Sektion crew.', kick: 'https://kick.com/moonbootmurpy', discord: '', color: '#a06bff', sort: 10 },
+    { slug: 'moonbootmurphy', name: 'MoonbootMurphy', role: 'CREATOR', bio: 'Sektion crew.', kick: 'https://www.kick.com/moonbootmurphy', discord: '', color: '#a06bff', sort: 10 },
     { slug: 'wino87', name: 'Wino87', role: 'CREATOR', bio: 'Sektion crew.', kick: 'https://kick.com/wino87', discord: 'https://discord.gg/8gD8Fd8Zbw', color: '#e8b53c', sort: 11 },
     { slug: 'perpertium', name: 'Perpertium', role: 'CREATOR', bio: 'Players Edge.', kick: 'https://kick.com/perpertium', discord: 'https://discord.gg/t4hm7uYP2R', color: '#7fd7ff', sort: 12 },
     { slug: 'ladylotus', name: 'LadyLotus', role: 'CREATOR', bio: 'Sektion crew.', kick: '', discord: 'https://discord.gg/ladylotus', color: '#ff9ecb', sort: 13 },

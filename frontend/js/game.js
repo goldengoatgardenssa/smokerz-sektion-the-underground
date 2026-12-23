@@ -2752,7 +2752,7 @@ animate();
 
 /* ============================ MENU ============================ */
 const COLORS = ['#39ff9b', '#a06bff', '#e8b53c', '#f4f7f2'];
-const HATS = [['cap', '⌐'], ['beanie', '▽'], ['crown', '♛'], ['none', '·']];
+const HATS = [['cap', 'C', 'cap'], ['beanie', 'B', 'beanie'], ['crown', 'K', 'crown'], ['none', 'N', 'no hat']];
 const colorBox = document.getElementById('colors');
 for (const c of COLORS) {
   const b = document.createElement('div');
@@ -2762,9 +2762,10 @@ for (const c of COLORS) {
 }
 colorBox.firstChild.classList.add('on');
 const hatBox = document.getElementById('hats');
-for (const [h, glyph] of HATS) {
+for (const [h, glyph, label] of HATS) {
   const b = document.createElement('div');
   b.className = 'hat'; b.textContent = glyph;
+  b.title = label; b.setAttribute('aria-label', label);
   b.onclick = () => {
     state.cosmetics.hat = h === 'none' ? '' : h;
     applyCosmetics();
@@ -2773,6 +2774,16 @@ for (const [h, glyph] of HATS) {
   hatBox.appendChild(b);
 }
 hatBox.firstChild.classList.add('on');
+
+for (const el of document.querySelectorAll('[data-crew]')) {
+  const handle = el.dataset.crew;
+  el.style.cursor = 'pointer';
+  el.onclick = () => openStreams(handle);
+  fetch(API(`/api/kick/${handle}`)).then((r) => r.json()).then((d) => {
+    el.classList.add(d.live ? 'live' : 'off');
+    el.title = d.live ? 'live now' : 'offline';
+  }).catch(() => {});
+}
 
 async function boot() {
   const local = localStorage.getItem('sz-save');

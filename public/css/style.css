@@ -310,3 +310,46 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 #emotes{top:66px !important;bottom:auto !important;left:14px;height:auto !important;grid-template-columns:repeat(2,34px)}
 @media (max-width:640px){#emotes{top:132px !important}}
 #emotes button{width:34px;height:34px;font-size:13px}
+
+.col{display:grid;gap:5px}
+.rowlabel{font-size:8px;letter-spacing:.26em;text-transform:uppercase;color:var(--dim)}
+#menu.cover{overflow-y:auto;padding-bottom:calc(30px + env(safe-area-inset-bottom))}
+.share{flex-direction:row;align-items:center;flex-wrap:wrap}
+.share span{flex:0 0 100%}
+.crew b{position:relative;padding-left:11px}
+.crew b:before{content:"";position:absolute;left:0;top:50%;width:5px;height:5px;border-radius:50%;transform:translateY(-50%);background:#3a4441}
+.crew b.live:before{background:#ff4f4f;box-shadow:0 0 8px #ff4f4f}
+.crew b.live{color:#ffd6d6}
+@media (max-width:640px){
+  .swatch,.hat{width:44px;height:44px}
+  .swatches,.hats{grid-template-columns:repeat(4,44px)}
+  .share button{min-height:44px}
+}
+
+.swatch.on,.hat.on{outline:2px solid var(--gold);outline-offset:2px}
+@media (max-width:640px){
+  #menu .landing-title{display:none}
+  #menu .tagline{display:none}
+  .links{gap:10px}
+  .cta button,.share button,.links a{min-height:48px;display:flex;align-items:center;justify-content:center}
+  .cta{gap:8px}
+  .share{gap:8px}
+  #menu .panel.enter{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+  #menu:after{content:"";position:fixed;left:0;right:0;bottom:0;height:26px;pointer-events:none;background:linear-gradient(#05060700,#050607cc)}
+}
+
+.logo{max-width:100%}
+.swatch.on,.hat.on{outline:2px solid var(--gold);outline-offset:2px;box-shadow:0 0 0 5px #050607}
+input,#name{min-height:48px}
+@media (max-width:640px){
+  .logo{width:66vw}
+  .swatches,.hats{gap:9px}
+  #play{position:sticky;bottom:10px;z-index:3}
+  .panel.enter{padding-bottom:14px}
+}
+
+@media (max-width:640px){
+  .lockup{align-items:center;text-align:center}
+  #ctaDiscord{background:transparent;color:var(--ink);border:1px solid var(--line)}
+  #ctaDiscord:hover{border-color:var(--neon);color:var(--neon)}
+}
