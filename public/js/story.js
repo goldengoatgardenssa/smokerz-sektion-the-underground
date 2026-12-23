@@ -1,7 +1,7 @@
 // THE SUPPLY RUN — six-beat plot chain with world markers.
 import * as THREE from 'three';
 
-const glowMat = (c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.5, side: THREE.DoubleSide });
+const glowMat = (c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 1, side: THREE.DoubleSide, toneMapped: false });
 
 function ring(x, y, z, color) {
   const m = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.6, 30), glowMat(color));
@@ -81,6 +81,10 @@ export function createStory({ scene, heightAt, districts }) {
     const group = new THREE.Group();
     const r = ring(pos[0], y, pos[1], color);
     scene.add(r);
+    const halo = new THREE.Mesh(new THREE.CircleGeometry(1.6, 24),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.22, toneMapped: false }));
+    halo.rotation.x = -Math.PI / 2; halo.position.set(pos[0], y + 0.05, pos[1]);
+    scene.add(halo);
     const prop = build(pos[0], y, pos[1]);
     scene.add(prop);
     beats.push({ kind, x: pos[0], z: pos[1], group, ring: r, prop, color, text });
@@ -110,7 +114,7 @@ export function createStory({ scene, heightAt, districts }) {
       const active = i === step;
       b.ring.visible = i >= step;
       b.prop.visible = i >= step;
-      b.ring.material.opacity = active ? 0.75 : 0.25;
+      b.ring.material.opacity = active ? 1 : 0.35;
     });
   }
   paint();
