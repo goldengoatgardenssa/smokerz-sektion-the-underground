@@ -690,11 +690,11 @@ function buildInterior(i, kind, name) {
     for (let k = 0; k < 4; k++) {
       const sx = -10 + k * 6.5;
       addProp(sx, -11, 5, 3.2, 1, M.wood);
-      addProp(sx, -10.4, 4.6, 0.18, 2.6, M.dark);
+      addProp(sx, -10.55, 4.6, 0.3, 2.6, M.dark);
       for (let r = 0; r < 3; r++) {
-        addProp(sx, -10.4, 4.4, 0.5, 0.12, M.wood).position.y = 0.9 + r * 0.8;
+        addProp(sx, -10.1, 4.4, 0.14, 0.62, M.wood).position.y = 0.9 + r * 0.8;
         for (let it = 0; it < 3; it++) {
-          addProp(sx - 1.4 + it * 1.4, -10.4, 0.42, 0.42, 0.42, r % 2 ? M.neon : M.gold).position.y = 1.16 + r * 0.8;
+          addProp(sx - 1.4 + it * 1.4, -10.05, 0.36, 0.36, 0.36, r % 2 ? M.neon : M.gold).position.y = 1.1 + r * 0.8;
         }
       }
     }
@@ -1946,6 +1946,7 @@ window.__scene = scene;
 window.__rig = rig;
 window.__myEmote = (k) => myEmote(k);
 window.__place = () => placeBlock();
+window.__inside = () => inside && inside.kind;
 window.__enter = (i) => enterInterior({ x: interiors[i].x, kind: interiors[i].kind, name: interiors[i].kind });
 window.__ghost = () => ghostCell();
 window.__remove = () => removeBlock();
