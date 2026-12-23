@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="enableNotification">false</bool>
+    <bool name="enableSiteSettingsShortcut">true</bool>
+    <color name="backgroundColor">#050607</color>
+    <color name="colorPrimary">#050607</color>
+    <color name="colorPrimaryDark">#050607</color>
+    <color name="navigationColor">#050607</color>
+    <color name="navigationColorDark">#050607</color>
+    <color name="navigationDividerColor">#050607</color>
+    <color name="navigationDividerColorDark">#050607</color>
+    <color name="shortcut_background">#F5F5F5</color>
+    <integer name="splashScreenFadeOutDuration">300</integer>
+    <string name="appName" translatable="false">SMOKERZ SEKTION: THE UNDERGROUND</string>
+    <string name="assetStatements">
+    [{
+        \"relation\": [\"delegate_permission/common.handle_all_urls\"],
+        \"target\": {
+            \"namespace\": \"web\",
+            \"site\": \"https://goldengoatgardenssa.github.io\"
+        }
+    }]
+    
+  </string>
+    <string name="fallbackType" translatable="false">customtabs</string>
+    <string name="fullScopeUrl" translatable="false">https://goldengoatgardenssa.github.io/smokerz-sektion-the-underground/</string>
+    <string name="generatorApp" translatable="false">bubblewrap-cli</string>
+    <string name="hostName" translatable="false">goldengoatgardenssa.github.io</string>
+    <string name="launchUrl" translatable="false">https://goldengoatgardenssa.github.io/smokerz-sektion-the-underground/</string>
+    <string name="launcherName" translatable="false">Smokerz</string>
+    <string name="orientation" translatable="false">any</string>
+    <string name="providerAuthority" translatable="false">io.github.goldengoatgardenssa.underground.fileprovider</string>
+    <string name="webManifestUrl" translatable="false">https://goldengoatgardenssa.github.io/smokerz-sektion-the-underground/manifest.webmanifest</string>
+</resources>

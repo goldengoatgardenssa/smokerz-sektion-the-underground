@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "io.github.goldengoatgardenssa.underground",
+    "sha256_cert_fingerprints": ["C1:5D:67:93:F6:44:5A:51:DE:C0:CB:61:FD:94:16:BC:93:16:37:29:0E:68:9F:40:0C:5A:1F:C9:C1:C1:FE:94"]
+  }
+}]

@@ -16,23 +16,29 @@
   "iconUrl": "https://goldengoatgardenssa.github.io/smokerz-sektion-the-underground/assets/icon-512.png",
   "maskableIconUrl": "https://goldengoatgardenssa.github.io/smokerz-sektion-the-underground/assets/icon-512.png",
   "splashScreenFadeOutDuration": 300,
-  "appVersionName": "1.0.0",
-  "appVersionCode": 1,
+  "signingKey": {
+    "path": "../android.keystore",
+    "alias": "android"
+  },
+  "appVersionName": "1.0.1",
+  "appVersionCode": 2,
   "shortcuts": [],
   "generatorApp": "bubblewrap-cli",
   "webManifestUrl": "https://goldengoatgardenssa.github.io/smokerz-sektion-the-underground/manifest.webmanifest",
   "fallbackType": "customtabs",
   "features": {},
-  "alphaDependencies": { "enabled": false },
+  "alphaDependencies": {
+    "enabled": false
+  },
   "enableSiteSettingsShortcut": true,
   "isChromeOSOnly": false,
   "isMetaQuest": false,
   "fullScopeUrl": "https://goldengoatgardenssa.github.io/smokerz-sektion-the-underground/",
-  "minSdkVersion": 21,
+  "minSdkVersion": 24,
   "orientation": "any",
   "fingerprints": [],
   "additionalTrustedOrigins": [],
   "retainedBundles": [],
-  "appBundleVersion": 1,
-  "signingKey": { "path": "../android.keystore", "alias": "android" }
+  "displayOverride": [],
+  "appVersion": "1.0.1"
 }
