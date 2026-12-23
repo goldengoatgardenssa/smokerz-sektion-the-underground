@@ -474,7 +474,7 @@ billboard(0, 34, 0, ['TRAYS TREES', 'FOUNDER', 'KICK.COM/TRAYSTREES50'], '#e8b53
   for (let i = 0; i < 6; i++) {
     const stripe = new THREE.Mesh(new THREE.PlaneGeometry(13.2, 0.5), paint);
     stripe.rotation.x = -Math.PI / 2;
-    stripe.position.set(0, 0.07, 27 + i * 1.45);
+    stripe.position.set(0, 0.07, 8 + i * 1.45);
     scene.add(stripe);
   }
 
