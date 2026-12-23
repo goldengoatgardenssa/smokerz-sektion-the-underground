@@ -475,3 +475,12 @@ input,#name{min-height:48px}
   .btns button.more:after{font-size:7px}
   .btns{gap:9px}
 }
+#hud{background:linear-gradient(#050607f2,#050607d0);backdrop-filter:blur(6px)}
+@media (max-width:640px){
+  #hud{padding-left:12px}
+  #hud .brand img{width:24px;height:24px}
+  #emotes{left:50%;transform:translateX(-50%);justify-content:center}
+  #wpBar button{border-radius:7px}
+  #wpBar{left:12px;width:104px}
+  #mini{left:12px}
+}
