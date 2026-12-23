@@ -1946,6 +1946,7 @@ window.__scene = scene;
 window.__rig = rig;
 window.__myEmote = (k) => myEmote(k);
 window.__place = () => placeBlock();
+window.__enter = (i) => enterInterior({ x: interiors[i].x, kind: interiors[i].kind, name: interiors[i].kind });
 window.__ghost = () => ghostCell();
 window.__remove = () => removeBlock();
 window.__remote = remoteBlocks;
