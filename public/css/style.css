@@ -228,3 +228,14 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 .share button{font:inherit;font-size:10px;letter-spacing:.1em;text-transform:uppercase;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
 .share button:hover{border-color:var(--neon);color:var(--neon)}
 @media (max-width:640px){.share button{flex:1 1 42%;min-height:40px}}
+
+@media (max-width:640px){
+  #hud{flex-wrap:wrap;row-gap:6px;padding:calc(6px + env(safe-area-inset-top)) 8px 6px}
+  #hud .brand{margin-right:2px}
+  #hud .stat{padding:0 4px}
+  #hud #clock+.stat,#hud .stat:nth-child(6){display:none}
+  #hud .spacer{display:none}
+  #hud #btnWeather{display:none}
+  #hud button{flex:1 1 auto;min-width:52px;min-height:38px;font-size:9px;letter-spacing:.06em;padding:0 6px}
+  #hud .brand span b{display:inline}
+}

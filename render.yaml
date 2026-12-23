@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: smokerz-underground
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: node backend/server.js
+    envVars:
+      - key: ADMIN_PASS
+        generateValue: true
+      - key: NODE_VERSION
+        value: 22.11.0
+    disk:
+      name: data
+      mountPath: /opt/render/project/src/data
+      sizeGB: 1
