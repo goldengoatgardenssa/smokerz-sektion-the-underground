@@ -274,3 +274,5 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 
 #mini{top:112px;right:22px}
 @media (max-width:640px){#mini{top:auto}}
+
+@media (max-width:640px){#mini{left:12px;right:auto;bottom:212px;top:auto}}
