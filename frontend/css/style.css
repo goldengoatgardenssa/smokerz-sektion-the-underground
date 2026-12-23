@@ -306,3 +306,7 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 
 #emotes{top:auto !important;bottom:196px !important;height:170px !important;align-content:end}
 @media (max-width:640px){#emotes{height:74px !important;bottom:330px !important}}
+
+#emotes{top:66px !important;bottom:auto !important;left:14px;height:auto !important;grid-template-columns:repeat(2,34px)}
+@media (max-width:640px){#emotes{top:132px !important}}
+#emotes button{width:34px;height:34px;font-size:13px}
