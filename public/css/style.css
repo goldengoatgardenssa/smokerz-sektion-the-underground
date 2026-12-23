@@ -456,3 +456,9 @@ input,#name{min-height:48px}
   #wpBar{margin-bottom:2px}
   .btns{grid-template-rows:repeat(2,64px) 38px}
 }
+@media (max-width:640px){
+  #wpBar{width:100px;box-sizing:border-box;justify-content:space-between;padding:4px 5px 4px 8px}
+  #wpBar #wpDist{font-size:10px}
+  .btns button.more{border-radius:26px}
+  .btns button.sec{font-size:15px}
+}

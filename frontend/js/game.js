@@ -3016,6 +3016,14 @@ window.__vehicles = vehicles;
 window.__getInside = () => inside;
 window.__hunt = hunt;
 window.__hp = huntProgress;
+// phones: keep the tab row short — map and streams join the action cluster
+if (innerWidth < 700) {
+  const btns = document.querySelector('#mobile .btns');
+  for (const id of ['btnMini', 'openStreams']) {
+    const b = document.getElementById(id);
+    if (b && btns) { b.classList.add('sec'); b.removeAttribute('class'); b.classList.add('sec'); btns.appendChild(b); }
+  }
+}
 window.__move = move;
 window.__collect = (m) => collect(m);
 window.__prog = prog;
