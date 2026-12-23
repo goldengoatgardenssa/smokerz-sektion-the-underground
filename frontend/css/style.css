@@ -368,3 +368,11 @@ input,#name{min-height:48px}
 .streamMain{box-sizing:border-box}
 #streamFrame{display:block;max-width:100%}
 @media (max-width:720px){#streamFrame{aspect-ratio:16/10}}
+
+.crew{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
+.crew b{display:inline-flex;align-items:center;gap:6px;padding-left:0}
+.crew b:before{position:static;transform:none;flex:0 0 auto;width:5px;height:5px}
+.crew span{flex:0 0 100%}
+.share{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.share span{grid-column:1/-1}
+.rowlabel{font-size:10px;color:#9aa7a1}
