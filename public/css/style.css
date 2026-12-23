@@ -462,3 +462,16 @@ input,#name{min-height:48px}
   .btns button.more{border-radius:26px}
   .btns button.sec{font-size:15px}
 }
+@media (max-width:640px){
+  #hud{align-items:center;min-height:52px;box-shadow:0 12px 26px #05060780}
+  #hud button{flex:1 1 0;min-height:34px;padding:0 6px;text-align:center}
+  #hud .stat i{font-weight:600;color:#b6c0c2}
+  #emotes{left:14px}
+  #mini{left:14px;border-color:#f5c54255}
+  #wpBar{left:14px;width:100px;gap:4px}
+  #wpBar button{width:24px;height:24px;border-color:#ffd54a88;color:#ffd54a}
+  .btns{bottom:calc(24px + env(safe-area-inset-bottom))}
+  .btns button.more{height:34px;font-size:12px;max-width:none}
+  .btns button.more:after{font-size:7px}
+  .btns{gap:9px}
+}
