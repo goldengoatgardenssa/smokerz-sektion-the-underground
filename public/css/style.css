@@ -430,3 +430,11 @@ input,#name{min-height:48px}
   #wpBar{top:auto;bottom:calc(160px + env(safe-area-inset-bottom));left:14px;right:auto}
   #hud{padding-right:14px}
 }
+@media (max-width:640px){
+  #mini{width:104px;height:104px}
+  #wpBar{bottom:calc(196px + env(safe-area-inset-bottom))}
+  #emotes{display:flex;flex-direction:row;gap:7px}
+  #emotes button{width:46px;height:46px;font-size:13px}
+  #emotes i{font-size:8px;color:#a9b4b6}
+  #stick span{bottom:6px;font-size:7px;color:#a9b4b6}
+}
