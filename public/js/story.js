@@ -5,6 +5,7 @@ const glowMat = (c) => new THREE.MeshBasicMaterial({ color: c, transparent: true
 
 function ring(x, y, z, color) {
   const m = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.6, 30), glowMat(color));
+  m.renderOrder = 3;
   m.rotation.x = -Math.PI / 2;
   m.position.set(x, y + 0.06, z);
   return m;
@@ -83,8 +84,13 @@ export function createStory({ scene, heightAt, districts }) {
     scene.add(r);
     const halo = new THREE.Mesh(new THREE.CircleGeometry(1.6, 24),
       new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.22, toneMapped: false }));
-    halo.rotation.x = -Math.PI / 2; halo.position.set(pos[0], y + 0.05, pos[1]);
+    halo.rotation.x = -Math.PI / 2; halo.position.set(pos[0], y + 0.12, pos[1]);
+    halo.renderOrder = 2;
     scene.add(halo);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 7, 12, 1, true),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.28, toneMapped: false, side: THREE.DoubleSide, depthWrite: false }));
+    col.position.set(pos[0], y + 3.5, pos[1]);
+    scene.add(col);
     const prop = build(pos[0], y, pos[1]);
     scene.add(prop);
     beats.push({ kind, x: pos[0], z: pos[1], group, ring: r, prop, color, text });
