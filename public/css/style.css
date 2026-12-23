@@ -376,3 +376,6 @@ input,#name{min-height:48px}
 .share{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .share span{grid-column:1/-1}
 .rowlabel{font-size:10px;color:#9aa7a1}
+
+.share button{flex:1 1 0;min-width:0}
+.art-rule{display:none}
