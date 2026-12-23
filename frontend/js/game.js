@@ -671,6 +671,7 @@ function buildInterior(i, kind, name) {
   const addProp = (px, pz, w, h, d, mat = propMat) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     m.position.set(px, h / 2 + 0.2, pz); m.castShadow = true; g.add(m);
+    return m;
   };
   if (kind === 'arcade' || kind === 'lounge') {
     for (let k = 0; k < 5; k++) addProp(-10 + k * 5, -11, 1.6, 2.4, 1.2, k % 2 ? M.neon : M.violet);
@@ -685,12 +686,34 @@ function buildInterior(i, kind, name) {
     addProp(-8, -9, 6, 2.6, 1), addProp(6, 2, 4, 1.2, 3, M.glass);
     const l = new THREE.PointLight('#a06bff', 3, 18); l.position.set(0, 5.4, -2); g.add(l);
   } else if (kind === 'shop') {
-    for (let k = 0; k < 4; k++) addProp(-10 + k * 6.5, -11, 5, 3.2, 1, M.wood);
+    // shelving along the back with stock, counter, stools, price cards
+    for (let k = 0; k < 4; k++) {
+      const sx = -10 + k * 6.5;
+      addProp(sx, -11, 5, 3.2, 1, M.wood);
+      addProp(sx, -10.4, 4.6, 0.18, 2.6, M.dark);
+      for (let r = 0; r < 3; r++) {
+        addProp(sx, -10.4, 4.4, 0.5, 0.12, M.wood).position.y = 0.9 + r * 0.8;
+        for (let it = 0; it < 3; it++) {
+          addProp(sx - 1.4 + it * 1.4, -10.4, 0.42, 0.42, 0.42, r % 2 ? M.neon : M.gold).position.y = 1.16 + r * 0.8;
+        }
+      }
+    }
     addProp(0, -4.5, 9, 1.15, 1.6, M.gold);
+    for (let k = -2; k <= 2; k++) {
+      addProp(k * 2.2, -2.2, 0.5, 0.5, 1.05, M.dark);
+      addProp(k * 2.2, -2.2, 0.62, 0.62, 0.1, M.gold).position.y = 1.1;
+    }
     const sh = new THREE.PointLight('#ffe9a8', 4, 16); sh.position.set(0, 5, -5); g.add(sh);
+    const sh2 = new THREE.PointLight('#39ff9b', 2.2, 12); sh2.position.set(0, 4, 3); g.add(sh2);
   } else if (kind === 'hq') {
+    // trophy wall: plinths with gold, plus a founder banner
     addProp(0, -8, 10, 1.2, 3, M.gold);
     addProp(-8, -4, 3, 2, 1.4, M.dark);
+    for (let k = 0; k < 4; k++) {
+      addProp(-9 + k * 3, -10.6, 1.1, 1.1, 1.2, M.dark);
+      addProp(-9 + k * 3, -10.6, 0.5, 0.5, 1.1, M.gold).position.y = 1.5;
+    }
+    const glow = new THREE.PointLight('#39ff9b', 2.4, 14); glow.position.set(0, 4.4, -6); g.add(glow);
   } else if (kind === 'office') {
     addProp(0, -9, 8, 1.2, 2.4, M.wood);
     addProp(7, -5, 2.4, 2.4, 2.4, M.dark);
