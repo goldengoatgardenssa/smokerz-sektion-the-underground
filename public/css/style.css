@@ -387,3 +387,5 @@ input,#name{min-height:48px}
   #menu{padding-bottom:calc(44px + env(safe-area-inset-bottom))}
   .panel.enter{padding-right:14px;padding-left:14px}
 }
+
+@media (max-width:640px){.share{grid-template-columns:1fr 1fr}}
