@@ -37,6 +37,12 @@ Node 22+ (uses the built-in `node:sqlite`). Copy `.env.example` → `.env` and s
 | `tests/` | smoke test |
 | `releases/` | packaged builds |
 
+## Multiplayer
+
+Live presence, remote avatars with nameplates, world chat with bubbles, and emotes (keys 1-4).
+The streams panel lists creators, shows who is live and plays their Kick channel in-game.
+The single-player world keeps working if the API is unreachable.
+
 ## Controls
 
 WASD move · Shift sprint · Ctrl crouch · Space jump · V camera · E interact · F vehicle ·

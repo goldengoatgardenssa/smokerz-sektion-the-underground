@@ -1,24 +1,36 @@
 # Multiplayer
 
-Implemented: `/ws` presence (position broadcast every 90 ms, peers lerped in), chat with a rate
-limit, friends stored per player, buds leaderboard.
+## What ships
 
-Not implemented: shared building, property visits, synced hunts, region sharding.
+- **Presence** — every client broadcasts its position on `/ws`; the server fans out a 120 ms
+  snapshot to everyone and caps the room at 80 peers.
+- **Avatars** — remote players render as a compact rig built from their chosen colour, with a
+  nameplate; positions are interpolated and clamped server-side to the world bounds.
+- **Chat** — Enter toggles the input. Lines are rate-limited to one per 900 ms, sanitised, capped
+  at 160 chars, and the last 40 are replayed to anyone joining. Speaking pops a bubble over the
+  speaker's head.
+- **Emotes** — keys 1-4 or the on-screen buttons send wave / dance / point / smoke; the server
+  relays them with a 4 s lifetime so peers animate the correct avatar.
+- **Join / leave** — explicit events so peers appear and disappear cleanly instead of ghosting.
+- **Streams** — the streams panel lists every creator from the database, polls `/api/kick/:slug`
+  for live state, and embeds `player.kick.com/<slug>` in an iframe so the world is watchable
+  without leaving the game.
+
+## Server rules
+
+`backend/server.js` validates everything it relays: coordinates clamped to ±420 and y to −5..90,
+yaw clamped, emote names checked against a set, chat shape-checked and rate-limited. Peers above
+the cap get closed rather than degrading the room.
+
+## Not built yet
+
+- Shared building and property visits — blocks still live in each player's own save.
+- Interest management beyond a 140 m render cut: everyone receives every snapshot.
+- Moderation tools (kick/mute), accounts, and persistence of presence.
 
 ## Path to shared building
 
-1. `POST /api/blocks` upserting `{player,x,y,z,m}` into a `blocks` table.
-2. Load blocks for a ~4-chunk radius around the player instead of all of them.
-3. Broadcast `{t:'block', ...}` on `/ws` from the endpoint; clients merge into `state.blocks`.
-4. Deletes send `{t:'unblock'}` and the server removes the row.
-
-## Path to property visits
-
-`state.lots` already names a lot per player. Add an owner column, treat visits as a read-only
-block stream for that lot, and gate placement to the owner. The build ghost becomes view-only
-during a visit.
-
-## Presence cost
-
-Naive broadcast is O(n²) frames. At ~40 concurrent that is fine; past that, bucket players by
-district chunk and only broadcast inside the bucket.
+1. `POST /api/blocks` upserts `{player,x,y,z,m}` into a `blocks` table.
+2. Load blocks per chunk around the player instead of all of them.
+3. Broadcast `{t:'block',…}` / `{t:'unblock',…}` on `/ws`; clients merge into `state.blocks`.
+4. Gate placement to the lot owner once properties have owners.
