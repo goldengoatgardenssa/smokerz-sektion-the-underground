@@ -470,11 +470,11 @@ billboard(0, 34, 0, ['TRAYS TREES', 'FOUNDER', 'KICK.COM/TRAYSTREES50'], '#e8b53
   asphalt.position.set(0, 0.015, -3);
   asphalt.receiveShadow = true;
   scene.add(asphalt);
-  const paint = new THREE.MeshBasicMaterial({ color: '#f2f5ec', transparent: true, opacity: 0.92 });
+  const paint = new THREE.MeshBasicMaterial({ color: '#f4f7ee', transparent: true, opacity: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   for (let i = 0; i < 9; i++) {
     const stripe = new THREE.Mesh(new THREE.PlaneGeometry(13.6, 0.62), paint);
     stripe.rotation.x = -Math.PI / 2;
-    stripe.position.set(0, 0.03, 27.5 + i * 0.9);
+    stripe.position.set(0, 0.07, 27.5 + i * 0.95);
     scene.add(stripe);
   }
 
