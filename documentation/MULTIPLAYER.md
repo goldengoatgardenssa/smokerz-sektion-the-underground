@@ -22,9 +22,17 @@
 yaw clamped, emote names checked against a set, chat shape-checked and rate-limited. Peers above
 the cap get closed rather than degrading the room.
 
+## Shared building
+
+Blocks are server state. `POST /api/blocks` writes them to the `blocks` table keyed by player and
+cell, and the same endpoint broadcasts put/delete events over `/ws`, so a block you place appears
+on every client in range within a frame. Clients stream blocks in a 52 m radius around their
+chunk and drop anything past 88 m, which keeps the scene small while builds persist between
+sessions. Ownership is stored per row, so a future lot system can gate placement to an owner.
+
 ## Not built yet
 
-- Shared building and property visits — blocks still live in each player's own save.
+- Property visits — you cannot yet walk into someone else's lot as a guest.
 - Interest management beyond a 140 m render cut: everyone receives every snapshot.
 - Moderation tools (kick/mute), accounts, and persistence of presence.
 
