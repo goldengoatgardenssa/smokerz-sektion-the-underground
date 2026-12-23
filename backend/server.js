@@ -41,6 +41,18 @@ CREATE TABLE IF NOT EXISTS announcements (id INTEGER PRIMARY KEY AUTOINCREMENT, 
 
 const app = express();
 app.use(express.json({ limit: '512kb' }));
+
+// cross-origin use from the static host (GitHub Pages)
+app.use((req, res, next) => {
+  const origin = req.headers.origin || '*';
+  res.set('access-control-allow-origin', origin);
+  res.set('vary', 'origin');
+  res.set('access-control-allow-credentials', 'true');
+  res.set('access-control-allow-headers', 'content-type');
+  res.set('access-control-allow-methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+  if (req.method === 'OPTIONS') return res.status(204).end();
+  next();
+});
 app.use(express.static(join(ROOT, 'public')));
 app.use('/vendor/three', express.static(join(ROOT, 'node_modules', 'three', 'build')));
 
@@ -109,7 +121,7 @@ function sign(v) { return createHmac('sha256', SECRET).update(v).digest('hex').s
 function issueSession(res) {
   const raw = randomBytes(12).toString('hex');
   sessions.add(raw);
-  res.set('set-cookie', `adm=${raw}.${sign(raw)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=604800`);
+  res.set('set-cookie', `adm=${raw}.${sign(raw)}; HttpOnly; Path=/; SameSite=None; Secure; Max-Age=604800`);
 }
 const adminOk = (req) => {
   const c = cookieOf(req);
