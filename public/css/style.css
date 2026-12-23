@@ -389,3 +389,44 @@ input,#name{min-height:48px}
 }
 
 @media (max-width:640px){.share{grid-template-columns:1fr 1fr}}
+
+/* --- touch navigation --- */
+#stick{width:124px;height:124px;left:16px;bottom:calc(24px + env(safe-area-inset-bottom));background:#0009;border:1px solid #ffffff26}
+#stick.live{background:#000c;border-color:#ffd54a66}
+#knob{width:56px;height:56px}
+#stick span{position:absolute;left:0;right:0;bottom:9px;text-align:center;font-size:8px;letter-spacing:.28em;text-transform:uppercase;color:#7e8b86}
+.btns{grid-template-columns:repeat(2,64px);gap:10px;right:14px;bottom:calc(26px + env(safe-area-inset-bottom))}
+.btns button{height:64px;font-size:17px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
+.btns button i{font-style:normal;font-size:8px;letter-spacing:.16em;text-transform:uppercase;color:#9aa7a1}
+.btns button.more{font-size:15px;letter-spacing:.1em}
+.btns button.sec{display:none}
+#mobile.open .btns button.sec{display:flex}
+#mobile.open .btns{grid-template-columns:repeat(2,56px)}
+#mobile.open .btns button{height:56px;font-size:14px}
+#wpBar{position:absolute;top:150px;left:16px;right:auto;z-index:6;display:flex;align-items:center;gap:7px;padding:5px 8px;border-radius:20px;background:#080a0be6;border:1px solid #ffd54a55;font:11px ui-monospace,monospace;color:#ffd54a;pointer-events:auto}
+#wpBar b{display:block;transition:transform .12s linear}
+#wpBar button{width:18px;height:18px;border-radius:50%;border:1px solid #ffd54a55;background:none;color:#ffd54a;font-size:12px;line-height:1;padding:0}
+#mini{pointer-events:auto;cursor:crosshair}
+@media (max-width:640px){
+  #stick{width:118px;height:118px}
+  #knob{width:52px;height:52px}
+  #wpBar{top:auto;bottom:calc(196px + env(safe-area-inset-bottom));right:12px}
+}
+@media (max-width:640px){
+  .brand span{display:none}
+  .brand img{width:26px;height:26px}
+  #hud{gap:5px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  #hud::-webkit-scrollbar{display:none}
+  #hud .stat{padding:2px 5px}
+  #hud .stat b{font-size:12px}
+  #hud button{padding:0 8px;font-size:9px;letter-spacing:.12em;flex:0 0 auto}
+  #btnCraft,#btnWeather{display:none}
+}
+
+#emotes button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:12px;font-weight:600}
+#emotes i{font-style:normal;font-size:7px;letter-spacing:.1em;text-transform:uppercase;color:#8b979a}
+#hud{scroll-padding-right:16px}
+@media (max-width:640px){
+  #wpBar{top:auto;bottom:calc(160px + env(safe-area-inset-bottom));left:14px;right:auto}
+  #hud{padding-right:14px}
+}

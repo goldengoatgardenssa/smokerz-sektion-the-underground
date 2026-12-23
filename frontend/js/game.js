@@ -1084,29 +1084,60 @@ canvas.addEventListener('touchmove', (e) => {
 }, { passive: true });
 canvas.addEventListener('touchend', () => (lookId = null));
 
-// joystick
+// joystick — dynamic origin, deadzone, push-past-85% sprints
 const stick = document.getElementById('stick');
 const knob = document.getElementById('knob');
 const move = { x: 0, y: 0 };
-let stickId = null;
+let stickId = null, stickOx = 0, stickOy = 0, stickR = 56, stickSprint = false;
+const buzz = (ms = 12) => { try { navigator.vibrate && navigator.vibrate(ms); } catch {} };
+
 function stickMove(e) {
   const t = [...e.changedTouches].find((x) => x.identifier === stickId);
   if (!t) return;
-  const r = stick.getBoundingClientRect();
-  const dx = t.clientX - (r.left + r.width / 2);
-  const dy = t.clientY - (r.top + r.height / 2);
-  const m = Math.hypot(dx, dy) || 1;
-  const k = Math.min(1, m / (r.width / 2));
+  let dx = t.clientX - stickOx, dy = t.clientY - stickOy;
+  const m = Math.hypot(dx, dy);
+  if (m < 7) { move.x = 0; move.y = 0; knob.style.transform = ''; stickSprint = false; return; }
+  const k = Math.min(1, m / stickR);
   move.x = (dx / m) * k; move.y = (dy / m) * k;
-  knob.style.transform = `translate(${dx * 0.4}px,${dy * 0.4}px)`;
+  const px = Math.min(stickR * 0.92, dx * 0.85), py = Math.min(stickR * 0.92, dy * 0.85);
+  knob.style.transform = `translate(${px}px,${py}px)`;
+  if (!stickSprint && k > 0.85) { stickSprint = true; buzz(8); }
+  if (stickSprint && k < 0.72) stickSprint = false;
 }
-stick.addEventListener('touchstart', (e) => { stickId = e.changedTouches[0].identifier; stickMove(e); }, { passive: true });
+function stickEnd() {
+  stickId = null; move.x = 0; move.y = 0; stickSprint = false;
+  knob.style.transform = ''; stick.classList.remove('live');
+}
+stick.addEventListener('touchstart', (e) => {
+  const r = stick.getBoundingClientRect();
+  stickR = Math.max(46, r.width / 2);
+  stickId = e.changedTouches[0].identifier;
+  // origin follows the thumb when the press lands inside the pad
+  stickOx = r.left + r.width / 2; stickOy = r.top + r.height / 2;
+  stick.classList.add('live');
+  stickMove(e);
+}, { passive: true });
 stick.addEventListener('touchmove', stickMove, { passive: true });
-stick.addEventListener('touchend', () => { stickId = null; move.x = 0; move.y = 0; knob.style.transform = ''; });
+stick.addEventListener('touchend', stickEnd);
+stick.addEventListener('touchcancel', stickEnd);
+
+// pinch to zoom the camera
+let pinchD = 0, pinchBase = 0;
+const pinchStart = (e) => { if (e.touches.length !== 2) return; pinchD = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); pinchBase = player.camDist; };
+const pinchMove = (e) => {
+  if (e.touches.length !== 2 || !pinchD) return;
+  const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+  player.camDist = Math.max(2.4, Math.min(9, pinchBase * (pinchD / d)));
+};
+renderer.domElement.addEventListener('touchstart', pinchStart, { passive: true });
+renderer.domElement.addEventListener('touchmove', pinchMove, { passive: true });
+renderer.domElement.addEventListener('touchend', () => { pinchD = 0; });
+
 document.querySelectorAll('#mobile .btns button').forEach((b) => {
   b.addEventListener('click', () => {
     const a = b.dataset.act;
-    if (a === 'jump') player.vel.y = 6.4;
+    if (a === 'jump') { player.vel.y = 6.4; buzz(10); }
+    if (a === 'more') document.getElementById('mobile').classList.toggle('open');
     if (a === 'use') interact();
     if (a === 'car') toggleVehicle();
     if (a === 'build') toggleBuild();
@@ -1146,7 +1177,7 @@ function updatePlayer(dt) {
 
   if (state.inCar) return driveVehicle(dt, ix, iz);
 
-  player.sprint = keys.has('ShiftLeft') || keys.has('ShiftRight') || move.sprint;
+  player.sprint = keys.has('ShiftLeft') || keys.has('ShiftRight') || move.sprint || stickSprint;
   const moving = len > 0.05;
   const target = player.crouch ? 2.6 : player.sprint && moving ? 10.4 : moving ? (state.inventory.seedpotion ? 9.2 : 7.2) : 0;
   const dir = new THREE.Vector3(ix, 0, iz).applyAxisAngle(new THREE.Vector3(0, 1, 0), camYaw);
@@ -1222,7 +1253,7 @@ function updatePlayer(dt) {
   }
 
   const far = innerWidth < 820 ? 1.55 : 1;
-  let dist = player.camMode === 0 ? 0.001 : (player.camMode === 2 ? 4.6 : player.camMode === 3 ? 9.4 : 6.4) * far;
+  let dist = player.camMode === 0 ? 0.001 : (player.camMode === 2 ? 4.6 : player.camMode === 3 ? 9.4 : 6.4) * far * (player.camDist || 1);
   const lift = (player.crouch ? 1.0 : 1.6) + (player.camMode === 0 ? 0.1 : 0);
   if (player.camMode !== 0 && !inside) {
     _head.set(player.pos.x, player.pos.y + lift, player.pos.z);
@@ -2417,6 +2448,24 @@ for (const c of colliders) {
   miniBlocks.push({ x: p.x, z: p.z, w: c.w, d: c.d });
 }
 
+let waypoint = null;
+const want2 = (p) => Math.atan2(waypoint.x - p.x, waypoint.z - p.z) - camYaw;
+const wpBar = document.getElementById('wpBar');
+const wpDist = document.getElementById('wpDist');
+const wpArrow = document.getElementById('wpArrow');
+function setWaypoint(x, z) { waypoint = { x, z }; wpBar.classList.remove('hidden'); }
+function clearWaypoint() { waypoint = null; wpBar.classList.add('hidden'); }
+document.getElementById('wpClear').onclick = (e) => { e.stopPropagation(); clearWaypoint(); };
+document.getElementById('mini').addEventListener('click', (e) => {
+  if (!state.playing || inside) return;
+  const r = e.currentTarget.getBoundingClientRect();
+  const span = 130;
+  const cx = player.pos.x + ((e.clientX - r.left) / r.width - 0.5) * span;
+  const cz = player.pos.z + ((e.clientY - r.top) / r.height - 0.5) * span;
+  setWaypoint(cx, cz);
+  buzz(14);
+});
+
 function drawMini() {
   if (!miniOn) return;
   const W = mini.width, H = mini.height;
@@ -2445,6 +2494,13 @@ function drawMini() {
     if (x < -40 || z < -40 || x > W + 40 || z > H + 40) continue;
     mctx.strokeStyle = d.accent + '66';
     mctx.beginPath(); mctx.arc(x, z, (d.r / span) * W, 0, Math.PI * 2); mctx.stroke();
+  }
+  if (waypoint) {
+    const wx = px(waypoint.x), wz = pz(waypoint.z);
+    mctx.fillStyle = '#ffd54a';
+    mctx.beginPath(); mctx.arc(wx, wz, 4, 0, Math.PI * 2); mctx.fill();
+    mctx.strokeStyle = '#ffd54a'; mctx.lineWidth = 1.5;
+    mctx.beginPath(); mctx.arc(wx, wz, 8, 0, Math.PI * 2); mctx.stroke();
   }
   for (const it of items) {
     if (it.userData.taken) continue;
@@ -2678,9 +2734,29 @@ function animate() {
   watchFps(dt);
   updateDust(dt);
   if (state.playing && miniatureTick++ % 3 === 0) drawMini();
+  if (state.playing && waypoint && !stickId && !inside) {
+    const dx = waypoint.x - player.pos.x, dz = waypoint.z - player.pos.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 1.6) { clearWaypoint(); buzz(20); }
+    else {
+      // swing the camera onto the bearing, then feed the stick camera-relative
+      const want = Math.atan2(dx, dz);
+      const turn = Math.atan2(Math.sin(want - camYaw), Math.cos(want - camYaw));
+      camYaw += clamp(turn, -2.4 * dt, 2.4 * dt);
+      const wx = dx / d, wz = dz / d;
+      const c = Math.cos(camYaw), s = Math.sin(camYaw);
+      move.x = -(wx * c - wz * s) / 1.2;
+      move.y = (wx * s + wz * c) / 1.2;
+      stickSprint = false;
+    }
+    wpDist.textContent = Math.round(d) + 'm';
+    wpArrow.style.transform = `rotate(${((want2(player.pos) * 180) / Math.PI).toFixed(0)}deg)`;
+  }
+  else if (state.playing && !waypoint && !stickId && !inside) { move.x = 0; move.y = 0; }
   if (state.playing && !inside) {
     const talk = npcSys.nearest(player.pos);
     const pick = talk ? null : items.find((i) => !i.userData.taken && i.position.distanceTo(player.pos) < 2.6);
+    if (pick && !talk && pick.position.distanceTo(player.pos) < 1.7) { collect(pick); buzz(16); }
     if (talk) hintEl.innerHTML = '<b>E</b> talk to ' + talk.name;
     else if (pick) hintEl.innerHTML = '<b>E</b> take ' + pick.userData.name;
     hintEl.classList.toggle('hidden', !talk && !pick);

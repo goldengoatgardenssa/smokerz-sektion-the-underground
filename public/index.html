@@ -43,10 +43,10 @@
   <div id="prompt" class="hidden"></div>
   <div id="hint" class="hidden"></div>
   <div id="emotes">
-    <button data-emote="wave" title="wave">👋</button>
-    <button data-emote="dance" title="dance">🕺</button>
-    <button data-emote="point" title="point">👉</button>
-    <button data-emote="smoke" title="smoke">💨</button>
+    <button data-emote="wave" title="wave">W<i>wave</i></button>
+    <button data-emote="dance" title="dance">D<i>dance</i></button>
+    <button data-emote="point" title="point">P<i>point</i></button>
+    <button data-emote="smoke" title="smoke">S<i>smoke</i></button>
   </div>
   <div id="streamPanel" class="hidden">
     <div class="streamBox">
@@ -57,7 +57,8 @@
       </div>
     </div>
   </div>
-  <canvas id="mini" width="150" height="150" class="hidden"></canvas>
+  <div id="wpBar" class="hidden"><b id="wpArrow">▲</b><span id="wpDist">--</span><button id="wpClear" aria-label="clear waypoint">×</button></div>
+<canvas id="mini" width="150" height="150" class="hidden"></canvas>
   <div id="tut" class="hidden">
     <div class="tutCard">
       <b id="tutStep">1 / 4</b>
@@ -80,15 +81,16 @@
   <div id="hotbar" class="hidden"></div>
 
   <div id="mobile" class="hidden">
-    <div id="stick"><div id="knob"></div></div>
+    <div id="stick"><div id="knob"></div><span>walk</span></div>
     <div class="btns">
-      <button data-act="jump" aria-label="jump">⤒</button>
-      <button data-act="use" aria-label="interact">E</button>
-      <button data-act="car" aria-label="vehicle">⛟</button>
-      <button data-act="build" aria-label="build">▣</button>
-      <button data-act="sprint" aria-label="sprint">»</button>
-      <button data-act="crouch" aria-label="crouch">⌄</button>
-      <button data-act="cam" aria-label="camera">◉</button>
+      <button data-act="jump" aria-label="jump">⤒<i>jump</i></button>
+      <button data-act="use" aria-label="interact">E<i>use</i></button>
+      <button data-act="build" aria-label="build">▣<i>build</i></button>
+      <button data-act="sprint" aria-label="sprint">»<i>run</i></button>
+      <button data-act="more" class="more" aria-label="more controls">•••</button>
+      <button data-act="car" class="sec" aria-label="vehicle">⛟</button>
+      <button data-act="crouch" class="sec" aria-label="crouch">⌄</button>
+      <button data-act="cam" class="sec" aria-label="camera">◉</button>
     </div>
   </div>
 
