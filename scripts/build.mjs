@@ -13,4 +13,6 @@ cpSync(root + 'frontend/js', out + 'js', { recursive: true });
 cpSync(root + 'frontend/css', out + 'css', { recursive: true });
 cpSync(root + 'assets', out + 'assets', { recursive: true });
 cpSync(root + 'audio', out + 'audio', { recursive: true });
+mkdirSync(out + 'vendor', { recursive: true });
+cpSync(root + 'node_modules/three/build/three.module.js', out + 'vendor/three.module.js');
 console.log('built → public/');
