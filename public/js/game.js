@@ -1,0 +1,2028 @@
+import * as THREE from 'three';
+import { createWorld, DISTRICTS, CREW, HALF, CELL, heightAt, onRoad, districtAt, waterMats } from './world.js';
+import { createHunt, makeChallenges, TYPES, RARITY } from './hunt.js';
+import { blank as blankProg, addXp, checkAchievements, MISSIONS, missionById, xpFor, MAX_LEVEL } from './progression.js';
+import { loadCommunity, buildCommunity, OFFICIAL } from './community.js';
+import { blip } from '/audio/sfx.js';
+const D = (id) => DISTRICTS.find((d) => d.id === id);
+
+/* ============================ SETUP ============================ */
+const canvas = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(innerWidth < 820 ? 1 : Math.min(devicePixelRatio, 1.5));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+
+const sky = new THREE.Mesh(
+  new THREE.SphereGeometry(320, 24, 16),
+  new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false })
+);
+{
+  const pos = sky.geometry.attributes.position;
+  const col = [];
+  const top = new THREE.Color('#123a57');
+  const mid = new THREE.Color('#4d93ad');
+  const low = new THREE.Color('#c8d8c9');
+  for (let i = 0; i < pos.count; i++) {
+    const t = clamp(pos.getY(i) / 320, -1, 1);
+    const c = t > 0.15 ? mid.clone().lerp(top, clamp((t - 0.15) / 0.8, 0, 1))
+                       : low.clone().lerp(mid, clamp((t + 0.35) / 0.5, 0, 1));
+    col.push(c.r, c.g, c.b);
+  }
+  sky.geometry.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+}
+scene.add(sky);
+scene.fog = new THREE.Fog('#9fc0c6', 120, 280);
+
+const camera = new THREE.PerspectiveCamera(innerWidth < 820 ? 76 : 62, innerWidth / innerHeight, 0.1, 500);
+
+const hemi = new THREE.HemisphereLight('#d6f0ff', '#556b4a', 2.1);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight('#fff0d0', 2.6);
+sun.target.position.set(0, 0, 0);
+sun.position.set(45, 80, 30);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.bias = -0.0004;
+sun.shadow.camera.left = -42; sun.shadow.camera.right = 42;
+sun.shadow.camera.top = 42; sun.shadow.camera.bottom = -42;
+scene.add(sun); scene.add(sun.target);
+const fill = new THREE.DirectionalLight('#bcd6ff', 0.55);
+fill.position.set(-40, 30, -25);
+scene.add(fill);
+const neonA = new THREE.PointLight('#39ff9b', 1.5, 40); neonA.position.set(-18, 8, 18); scene.add(neonA);
+const neonB = new THREE.PointLight('#a06bff', 1.4, 40); neonB.position.set(22, 8, -20); scene.add(neonB);
+
+addEventListener('resize', () => {
+  camera.fov = innerWidth < 820 ? 76 : 62;
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+/* ============================ HELPERS ============================ */
+let seed = 1337;
+const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+const rrange = (a, b) => a + rnd() * (b - a);
+
+
+const CELLS = CELL;
+const world = createWorld(scene, rnd);
+const colliders = world.colliders;
+world.lots = [];
+const blockMat = world.M;
+const M = world.M;
+const addBox = (mesh, w, d, h) => colliders.push({ mesh, w, d, h });
+const HQ = { x: 0, z: -30 };
+
+/* ============================ TERRAIN ============================ */
+const terrainGeo = new THREE.PlaneGeometry(HALF * 2, HALF * 2, 128, 128);
+terrainGeo.rotateX(-Math.PI / 2);
+{
+  const pos = terrainGeo.attributes.position;
+  const colors = [];
+  const cGrass = new THREE.Color('#3d7a44');
+  const cCity = new THREE.Color('#575f68');
+  const cDirt = new THREE.Color('#6a5b3c');
+  const cRock = new THREE.Color('#6f6656');
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i);
+    pos.setY(i, heightAt(x, z));
+    const y = pos.getY(i);
+    const d = districtAt(x, z);
+    const base = d && (d.id === 'sektion' || d.id === 'trap') ? cCity : d && d.id === 'tunnels' ? cRock : y > 3 ? cRock : y < -0.4 ? cDirt : cGrass;
+    const c = base.clone();
+    c.offsetHSL((rnd() - 0.5) * 0.02, (rnd() - 0.5) * 0.1, (rnd() - 0.5) * 0.14);
+    colors.push(c.r, c.g, c.b);
+  }
+  terrainGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  terrainGeo.computeVertexNormals();
+}
+const terrain = new THREE.Mesh(
+  terrainGeo,
+  new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0.02, flatShading: true })
+);
+terrain.receiveShadow = true;
+scene.add(terrain);
+
+const water = new THREE.Mesh(
+  new THREE.PlaneGeometry(HALF * 2, HALF * 2),
+  new THREE.MeshStandardMaterial({ color: '#123043', transparent: true, opacity: 0.55, roughness: 0.2, metalness: 0.4 })
+);
+water.rotation.x = -Math.PI / 2;
+water.position.y = -2.4;
+scene.add(water);
+
+// ground detail
+{
+  const tuftGeo = new THREE.ConeGeometry(0.22, 0.7, 4);
+  const tuftMat = new THREE.MeshStandardMaterial({ color: '#4f9450', roughness: 1, flatShading: true });
+  const inst = new THREE.InstancedMesh(tuftGeo, tuftMat, 1400);
+  const m = new THREE.Matrix4();
+  let n = 0;
+  for (let i = 0; i < 6000 && n < 1400; i++) {
+    const x = rrange(-HALF + 4, HALF - 4), z = rrange(-HALF + 4, HALF - 4);
+    if (onRoad(x, z)) continue;
+    m.makeRotationY(rnd() * 3);
+    m.setPosition(x, heightAt(x, z) + 0.3, z);
+    inst.setMatrixAt(n++, m);
+  }
+  inst.instanceMatrix.needsUpdate = true;
+  inst.castShadow = true;
+  scene.add(inst);
+}
+
+const trees = world.swayers;
+const rocks = [];
+
+/* ============================ COLLECTIBLES ============================ */
+const hunt = createHunt({
+  scene, heightAt, rnd, districts: DISTRICTS,
+  onDiscover: (e) => toast(`puzzle solved — the stash opened near the vault (${e?.x?.toFixed(0)}, ${e?.z?.toFixed(0)})`),
+});
+const items = hunt.entries;
+const challenges = makeChallenges(localStorage.getItem('sz-id') || 'anon');
+
+/* ---------- audio (see /audio/sfx.js) ---------- */
+
+/* ---------- book + map state ---------- */
+const huntProgress = { book: {}, found: [], completed: {} };
+const prog = blankProg();
+prog.progress = {};
+
+function discovered(e) {
+  huntProgress.found.push({ id: e.userData.id, typeId: e.userData.typeId, rarity: e.userData.rarity, x: +e.position.x.toFixed(1), z: +e.position.z.toFixed(1), d: e.userData.district, ts: Date.now() });
+  huntProgress.book[e.userData.typeId] = (huntProgress.book[e.userData.typeId] || 0) + 1;
+  const ch = challenges;
+  if (ch.daily.typeId === e.userData.typeId) ch.daily.got++;
+  if (ch.weekly.typeId === e.userData.typeId) ch.weekly.got++;
+  if (ch.daily.got === ch.daily.need) { state.buds += ch.daily.reward; toast(`DAILY DONE · +${ch.daily.reward} buds`); }
+  if (ch.weekly.got === ch.weekly.need) { state.buds += ch.weekly.reward; toast(`WEEKLY DONE · +${ch.weekly.reward} buds`); }
+  const totals = TYPES.map((t) => [t.id, items.filter((i) => i.userData.typeId === t.id).length]);
+  for (const [id, total] of totals) {
+    if (total && (huntProgress.book[id] || 0) === total) {
+      huntProgress.completed = huntProgress.completed || {};
+      if (!huntProgress.completed[id]) {
+        huntProgress.completed[id] = 1;
+        state.buds += 150;
+        toast(`COLLECTION COMPLETE · ${id.toUpperCase()} · +150 buds`);
+      }
+    }
+  }
+}
+
+/* ============================ BRAND: SIGNAGE, GOAT, SMOKE ============================ */
+const goldMat = new THREE.MeshStandardMaterial({ color: '#e8b53c', metalness: 0.85, roughness: 0.28, emissive: '#6d4a06', emissiveIntensity: 0.55 });
+const goldDark = new THREE.MeshStandardMaterial({ color: '#8a6413', metalness: 0.8, roughness: 0.5 });
+const smokeTex = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+  grad.addColorStop(0, '#ffffff88');
+  grad.addColorStop(0.45, '#cfc6ff33');
+  grad.addColorStop(1, '#00000000');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+})();
+
+// drifting smoke volumes
+{
+  const geo = new THREE.BufferGeometry();
+  const N = 260;
+  const pos = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    pos[i * 3] = rrange(-HALF, HALF);
+    pos[i * 3 + 1] = rrange(0.4, 9);
+    pos[i * 3 + 2] = rrange(-HALF, HALF);
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const mat = new THREE.PointsMaterial({ map: smokeTex, size: 16, transparent: true, opacity: 0.34, depthWrite: false, color: '#cfc3ff', blending: THREE.AdditiveBlending });
+  const smoke = new THREE.Points(geo, mat);
+  smoke.frustumCulled = false;
+  scene.add(smoke);
+  window.__smoke = smoke;
+}
+
+// signage board drawn to a texture
+function signTexture(lines, accent = '#39ff9b') {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#05070a'; g.fillRect(0, 0, 512, 256);
+  g.strokeStyle = accent; g.lineWidth = 6; g.strokeRect(10, 10, 492, 236);
+  g.fillStyle = accent; g.textAlign = 'center';
+  g.font = '900 62px ui-sans-serif,sans-serif';
+  g.fillText(lines[0], 256, 110);
+  g.fillStyle = '#e8b53c'; g.font = '800 30px ui-sans-serif,sans-serif';
+  g.fillText(lines[1] || '', 256, 165);
+  g.fillStyle = '#8f9a93'; g.font = '700 17px ui-sans-serif,sans-serif';
+  g.fillText(lines[2] || '', 256, 205);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function billboard(x, z, rotY, lines, accent) {
+  const mat = new THREE.MeshBasicMaterial({ map: signTexture(lines, accent), toneMapped: false });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(11, 5.5), mat);
+  m.position.set(x, 7.6, z); m.rotation.y = rotY;
+  scene.add(m);
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(11.6, 6.1, 0.3), goldDark);
+  frame.position.copy(m.position); frame.rotation.y = rotY; frame.position.z += Math.cos(rotY) < 0 ? 0.2 : -0.2;
+  scene.add(frame);
+  const glow = new THREE.PointLight(accent, 1.1, 22);
+  glow.position.set(x, 7, z + (Math.cos(rotY) < 0 ? 2 : -2));
+  scene.add(glow);
+}
+
+billboard(-26, 4, Math.PI * 0.5, ['SMOKERZ', 'SEKTION', 'ENTER THE UNDERGROUND'], '#a06bff');
+billboard(26, -10, -Math.PI * 0.5, ['SELFMADE', 'WELCOME CODE', 'THE UNDERGROUND'], '#39ff9b');
+billboard(0, 34, 0, ['TRAYS TREES', 'FOUNDER', 'KICK.COM/TRAYSTREES50'], '#e8b53c');
+
+// GOAT mascot statue at the HQ
+{
+  const g = new THREE.Group();
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.9, 1.1, 6), new THREE.MeshStandardMaterial({ color: '#14161a', roughness: 0.9 }));
+  plinth.position.y = 0.55; plinth.castShadow = true; g.add(plinth);
+  const base = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2, 4.2), goldMat); base.position.y = 2.1; base.castShadow = true; g.add(base);
+  const neck = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.9, 1.5), goldMat); neck.position.set(0, 3.5, 1.7); g.add(neck);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.3, 1.9), goldMat); head.position.set(0, 4.5, 2.3); head.castShadow = true; g.add(head);
+  const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.7, 0.9), goldMat); muzzle.position.set(0, 4.25, 3.2); g.add(muzzle);
+  for (const sx of [-1, 1]) {
+    const horn = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.14, 8, 16, Math.PI * 1.1), goldMat);
+    horn.position.set(sx * 0.62, 5.15, 2.0); horn.rotation.set(Math.PI * 0.5, 0, sx * 0.5); g.add(horn);
+    const ear = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.28, 0.16), goldDark);
+    ear.position.set(sx * 0.85, 4.85, 1.9); g.add(ear);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), new THREE.MeshBasicMaterial({ color: '#39ff9b' }));
+    eye.position.set(sx * 0.42, 4.62, 3.02); g.add(eye);
+    for (const sz of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.5, 0.42), goldDark);
+      leg.position.set(sx * 0.85, 1.25, sz * 1.2); g.add(leg);
+    }
+  }
+  const beard = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.9, 6), goldDark);
+  beard.position.set(0, 3.7, 3.3); beard.rotation.x = Math.PI; g.add(beard);
+  g.position.set(HQ.x, 0, HQ.z + 12);
+  g.rotation.y = Math.PI;
+  scene.add(g);
+  addBox(g, 6, 6, 5);
+  const spot = new THREE.SpotLight('#ffe9a8', 22, 26, 0.6, 0.5);
+  spot.position.set(HQ.x, 12, HQ.z + 14); spot.target.position.set(HQ.x, 3, HQ.z + 12);
+  scene.add(spot); scene.add(spot.target);
+}
+
+
+/* ============================ TIME OF DAY + WEATHER ============================ */
+const skyState = { t: 0.32, rain: 0, wind: 1 };
+const SKY_KEYS = [
+  { t: 0.0, top: '#0a1626', mid: '#183049', low: '#25404f', sun: '#8fb8ff', sunI: 0.25, hemi: 0.7 },
+  { t: 0.25, top: '#123a57', mid: '#5f9ec0', low: '#c8d8c9', sun: '#fff0d0', sunI: 2.4, hemi: 2.1 },
+  { t: 0.5, top: '#1b6ea0', mid: '#7cc0dd', low: '#d9e6d4', sun: '#fff6e0', sunI: 3.0, hemi: 2.4 },
+  { t: 0.75, top: '#12203a', mid: '#4a6f96', low: '#b3877a', sun: '#ffcf9a', sunI: 1.5, hemi: 1.4 },
+  { t: 1.0, top: '#0a1626', mid: '#183049', low: '#25404f', sun: '#8fb8ff', sunI: 0.25, hemi: 0.7 },
+];
+function skyLerp(t) {
+  for (let i = 0; i < SKY_KEYS.length - 1; i++) {
+    const a = SKY_KEYS[i], b = SKY_KEYS[i + 1];
+    if (t >= a.t && t <= b.t) {
+      const k = (t - a.t) / (b.t - a.t);
+      return {
+        top: new THREE.Color(a.top).lerp(new THREE.Color(b.top), k),
+        mid: new THREE.Color(a.mid).lerp(new THREE.Color(b.mid), k),
+        low: new THREE.Color(a.low).lerp(new THREE.Color(b.low), k),
+        sun: new THREE.Color(a.sun).lerp(new THREE.Color(b.sun), k),
+        sunI: lerp(a.sunI, b.sunI, k), hemi: lerp(a.hemi, b.hemi, k),
+      };
+    }
+  }
+  return null;
+}
+function paintSky() {
+  const s = skyLerp(skyState.t);
+  if (!s) return;
+  const pos = sky.geometry.attributes.position;
+  const col = sky.geometry.attributes.color;
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const h = clamp(pos.getY(i) / 320, -1, 1);
+    c.copy(h > 0.15 ? s.mid.clone().lerp(s.top, clamp((h - 0.15) / 0.8, 0, 1)) : s.low.clone().lerp(s.mid, clamp((h + 0.35) / 0.5, 0, 1)));
+    col.setXYZ(i, c.r, c.g, c.b);
+  }
+  col.needsUpdate = true;
+  sun.color.copy(s.sun);
+  sun.intensity = s.sunI;
+  hemi.intensity = s.hemi;
+  scene.fog.color.copy(s.low).lerp(new THREE.Color('#0a0f14'), 0.35);
+  renderer.toneMappingExposure = 0.9 + skyState.t * 0.25;
+}
+
+// rain
+const rainGeo = new THREE.BufferGeometry();
+{
+  const N = 1600;
+  const pos = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    pos[i * 3] = rrange(-40, 40); pos[i * 3 + 1] = rrange(0, 40); pos[i * 3 + 2] = rrange(-40, 40);
+  }
+  rainGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+}
+const rain = new THREE.Points(rainGeo, new THREE.PointsMaterial({ color: '#cfe6ff', size: 0.18, transparent: true, opacity: 0.55 }));
+rain.visible = false;
+scene.add(rain);
+
+/* ============================ INTERIORS + SHOPS ============================ */
+const INTERIOR_Y = -320;
+const interiors = [];
+const SHOP_STOCK = [
+  { id: 'seeds', label: 'SEED PACK', price: 40 },
+  { id: 'wood', label: 'WOOD x5', price: 25 },
+  { id: 'glass', label: 'GLASS x3', price: 45 },
+  { id: 'neon', label: 'NEON x2', price: 70 },
+];
+function buildInterior(i, kind, name) {
+  const g = new THREE.Group();
+  const x = i * 60;
+  g.position.set(x, INTERIOR_Y, 0);
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(26, 0.4, 26), new THREE.MeshStandardMaterial({ color: '#39424c', roughness: 0.95 }));
+  floor.receiveShadow = true; g.add(floor);
+  const wallMat = new THREE.MeshStandardMaterial({ color: kind === 'arcade' || kind === 'lounge' ? '#2c2140' : '#333a41', roughness: 0.95 });
+  for (const [wx, wz, ww, wd] of [[0, -13, 26, 1], [-13, 0, 1, 26], [13, 0, 1, 26]]) {
+    const w = new THREE.Mesh(new THREE.BoxGeometry(ww, 7, wd), wallMat);
+    w.position.set(wx, 3.5, wz); w.castShadow = true; g.add(w);
+  }
+  const ceil = new THREE.Mesh(new THREE.BoxGeometry(26, 0.4, 26), new THREE.MeshStandardMaterial({ color: '#171c21', roughness: 1 }));
+  ceil.position.y = 7; g.add(ceil);
+  const lamp = new THREE.PointLight(kind === 'arcade' ? '#c9a0ff' : '#b9ffd8', 6, 30);
+  lamp.position.set(0, 5.6, 0); g.add(lamp);
+
+  const label = new THREE.Mesh(
+    new THREE.PlaneGeometry(12, 3),
+    new THREE.MeshBasicMaterial({ map: (() => {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+      const cx = c.getContext('2d');
+      cx.fillStyle = '#07090b'; cx.fillRect(0, 0, 512, 128);
+      cx.fillStyle = '#39ff9b'; cx.font = '900 52px ui-sans-serif,sans-serif'; cx.textAlign = 'center';
+      cx.fillText(name.toUpperCase().slice(0, 18), 256, 82);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+    })(), toneMapped: false })
+  );
+  label.position.set(0, 4.6, -12.4); g.add(label);
+
+  // counter / desks
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(9, 1.1, 1.6), new THREE.MeshStandardMaterial({ color: '#4a3a2a', roughness: 0.9 }));
+  counter.position.set(0, 0.75, -6); counter.castShadow = true; g.add(counter);
+
+  // exit door trigger at the front
+  const exit = new THREE.Mesh(new THREE.PlaneGeometry(4, 3), new THREE.MeshBasicMaterial({ color: '#39ff9b', transparent: true, opacity: 0.25, side: THREE.DoubleSide }));
+  exit.position.set(0, 1.6, 12.6); g.add(exit);
+
+  const propMat = new THREE.MeshStandardMaterial({ color: '#6b6a5c', roughness: 0.85 });
+  const addProp = (px, pz, w, h, d, mat = propMat) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(px, h / 2 + 0.2, pz); m.castShadow = true; g.add(m);
+  };
+  if (kind === 'arcade' || kind === 'lounge') {
+    for (let k = 0; k < 5; k++) addProp(-10 + k * 5, -11, 1.6, 2.4, 1.2, k % 2 ? M.neon : M.violet);
+    addProp(8, 4, 3, 1.4, 3);
+  } else if (kind === 'house' || kind === 'apartment') {
+    addProp(-7, -4, 5, 1.1, 2.4, M.wood);
+    addProp(7, -8, 3.4, 2.2, 2.4, M.dark);
+    addProp(0, 2, 4, 0.8, 2, M.wood);
+  } else if (kind === 'vault') {
+    for (let k = 0; k < 6; k++) addProp(-9 + (k % 3) * 8, -8 + Math.floor(k / 3) * 6, 2.2, 1.8, 2.2, M.gold);
+  } else if (kind === 'studio') {
+    addProp(-8, -9, 6, 2.6, 1), addProp(6, 2, 4, 1.2, 3, M.glass);
+    const l = new THREE.PointLight('#a06bff', 3, 18); l.position.set(0, 5.4, -2); g.add(l);
+  } else if (kind === 'shop') {
+    for (let k = 0; k < 4; k++) addProp(-10 + k * 6.5, -11, 5, 3.2, 1, M.wood);
+    addProp(0, -4.5, 9, 1.15, 1.6, M.gold);
+    const sh = new THREE.PointLight('#ffe9a8', 4, 16); sh.position.set(0, 5, -5); g.add(sh);
+  } else if (kind === 'hq') {
+    addProp(0, -8, 10, 1.2, 3, M.gold);
+    addProp(-8, -4, 3, 2, 1.4, M.dark);
+  } else if (kind === 'office') {
+    addProp(0, -9, 8, 1.2, 2.4, M.wood);
+    addProp(7, -5, 2.4, 2.4, 2.4, M.dark);
+  } else if (kind === 'garage') {
+    addProp(-8, -8, 5, 1.6, 3, M.dark); addProp(8, -8, 4, 2.2, 3, M.dark);
+    const l = new THREE.PointLight('#e8b53c', 2.4, 20); l.position.set(0, 5.4, 0); g.add(l);
+  }
+  scene.add(g);
+  const room = { group: g, x, kind, name };
+  interiors.push(room);
+  return room;
+}
+['apartment', 'shop', 'shop', 'arcade', 'lounge', 'vault', 'house', 'office', 'studio', 'hq', 'garage'].forEach((k, i) => { const r = buildInterior(i, k, k); if (k === 'shop') r.stock = i % SHOP_STOCK.length; });
+
+let inside = null;
+const fadeEl = document.createElement('div');
+fadeEl.style.cssText = 'position:fixed;inset:0;background:#050607;opacity:0;pointer-events:none;transition:.28s;z-index:5';
+document.body.appendChild(fadeEl);
+
+function enterInterior(door) {
+  const idx = ['apartment', 'shop', 'arcade', 'lounge', 'vault', 'house', 'office', 'studio', 'hq', 'garage'].indexOf(door.kind);
+  const room = interiors[Math.max(0, idx)] || interiors[0];
+  fadeEl.style.opacity = '1';
+  setTimeout(() => {
+    inside = room;
+    player.pos.set(room.x, INTERIOR_Y + 0.4, 6);
+    player.vel.set(0, 0, 0);
+    rig.position.copy(player.pos);
+    camYaw = 0;
+    fadeEl.style.opacity = '0';
+    toast(room.name.toUpperCase());
+  }, 280);
+}
+function leaveInterior() {
+  fadeEl.style.opacity = '1';
+  setTimeout(() => {
+    const back = 4 + Math.random() * 2;
+    if (inside?.kind === 'hq') player.pos.set(0, heightAt(0, -19), -19 + back);
+    else player.pos.set(player.pos.x, 0, 0);
+    // return to the street nearest the district the room belongs to
+    const d = DISTRICTS[['apartment', 'shop', 'arcade', 'lounge', 'vault', 'house', 'office', 'studio', 'hq', 'garage'].indexOf(inside.kind)] ? DISTRICTS[0] : DISTRICTS[0];
+    player.pos.set(inside.x * 0.02 + 4, heightAt(4, 20), 20 + back);
+    inside = null;
+    fadeEl.style.opacity = '0';
+  }, 260);
+}
+function interiorBounds() {
+  if (!inside) return;
+  const lx = player.pos.x - inside.x;
+  player.pos.x = inside.x + clamp(lx, -12, 11);
+  player.pos.z = clamp(player.pos.z, -12.2, 12.2);
+  player.pos.y = INTERIOR_Y + 0.4;
+}
+
+/* ============================ PLAYER ============================ */
+const state = {
+  id: localStorage.getItem('sz-id') || 'p' + Math.random().toString(36).slice(2, 9),
+  name: '', buds: 0, collected: [], inventory: {}, missions: {}, cosmetics: { hoodie: '#39ff9b', pants: '#2a3138', sneakers: '#f2f4f0', hat: 'cap', chain: false, glasses: false, pack: true, goat: false },
+  inCar: null, buildMode: false, playing: false, blocks: [],
+};
+localStorage.setItem('sz-id', state.id);
+Object.defineProperty(state, 'book', { get: () => huntProgress.book });
+Object.defineProperty(state, 'found', { get: () => huntProgress.found });
+state.completed = {};
+
+const rig = new THREE.Group();
+const skinMat = new THREE.MeshStandardMaterial({ color: '#c98d63', roughness: 0.8 });
+const bodyMat = new THREE.MeshStandardMaterial({ color: '#39ff9b', roughness: 0.8 });
+const pantsMat = new THREE.MeshStandardMaterial({ color: '#2a3138', roughness: 0.9 });
+const shoeMat = new THREE.MeshStandardMaterial({ color: '#f2f4f0', roughness: 0.7 });
+const goldMatC = new THREE.MeshStandardMaterial({ color: '#e8b53c', metalness: 0.8, roughness: 0.3 });
+
+const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 0.7, 4, 10), bodyMat);
+torso.position.y = 1.05; torso.castShadow = true; rig.add(torso);
+const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 12), skinMat);
+head.position.y = 1.72; head.castShadow = true; rig.add(head);
+const legL = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.5, 3, 8), pantsMat);
+legL.position.set(-0.17, 0.42, 0); rig.add(legL);
+const legR = legL.clone(); legR.position.x = 0.17; rig.add(legR);
+const shoeL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.4), shoeMat);
+shoeL.position.set(-0.17, 0.1, 0.06); rig.add(shoeL);
+const shoeR = shoeL.clone(); shoeR.position.x = 0.17; rig.add(shoeR);
+const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.5, 3, 8), bodyMat);
+armL.position.set(-0.45, 1.15, 0); rig.add(armL);
+const armR = armL.clone(); armR.position.x = 0.45; rig.add(armR);
+
+const hatGroup = new THREE.Group();
+hatGroup.position.y = 1.95;
+const capMesh = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.16, 0.5), bodyMat);
+const beanieMesh = new THREE.Mesh(new THREE.SphereGeometry(0.31, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), pantsMat);
+beanieMesh.position.y = 0.02;
+const crownMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.16, 6), goldMatC);
+const hornL = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.04, 6, 12, Math.PI), goldMatC);
+hornL.position.set(-0.2, 0.04, 0); hornL.rotation.set(Math.PI / 2, 0, 0.5);
+const hornR = hornL.clone(); hornR.position.x = 0.2; hornR.rotation.z = -0.5;
+hatGroup.add(capMesh, beanieMesh, crownMesh, hornL, hornR);
+rig.add(hatGroup);
+
+const chain = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.035, 6, 14), goldMatC);
+chain.position.set(0, 1.42, 0.02); chain.rotation.x = Math.PI / 2.4; rig.add(chain);
+const glasses = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.11, 0.06), new THREE.MeshStandardMaterial({ color: '#0b0e10', roughness: 0.3, metalness: 0.6 }));
+glasses.position.set(0, 1.74, 0.27); rig.add(glasses);
+const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.46, 0.2), new THREE.MeshStandardMaterial({ color: '#5a3f2c', roughness: 0.95 }));
+backpack.position.set(0, 1.12, -0.33); rig.add(backpack);
+
+rig.position.set(0, 0, 18);
+scene.add(rig);
+
+function applyCosmetics() {
+  const c = state.cosmetics;
+  bodyMat.color.set(c.hoodie || '#39ff9b');
+  pantsMat.color.set(c.pants || '#2a3138');
+  shoeMat.color.set(c.sneakers || '#f2f4f0');
+  chain.visible = Boolean(c.chain);
+  glasses.visible = Boolean(c.glasses);
+  backpack.visible = c.pack !== false;
+  capMesh.visible = c.hat === 'cap';
+  beanieMesh.visible = c.hat === 'beanie';
+  crownMesh.visible = c.hat === 'crown' || Boolean(c.goat);
+  hornL.visible = hornR.visible = Boolean(c.goat);
+  if (c.goat) {
+    bodyMat.color.set('#e8b53c');
+    pantsMat.color.set('#1a1a20');
+    shoeMat.color.set('#e8b53c');
+    chain.visible = true;
+  }
+}
+
+const player = { pos: new THREE.Vector3(0, 0, 18), vel: new THREE.Vector3(), yaw: Math.PI, onGround: true, speed: 7.2, crouch: false, sprint: false, coyote: 0, camMode: 1 };
+
+/* ============================ VEHICLES ============================ */
+const VEHICLE_TYPES = {
+  sport: { label: 'SPORTS CAR', max: 34, accel: 2.6, steer: 1.45, price: 300, color: '#ff5e5b', w: 2.1, len: 4.3 },
+  muscle: { label: 'MUSCLE CAR', max: 29, accel: 3.1, steer: 1.15, price: 240, color: '#e8b53c', w: 2.3, len: 4.7 },
+  moto: { label: 'MOTORCYCLE', max: 31, accel: 2.9, steer: 1.95, price: 180, color: '#a06bff', w: 0.7, len: 2.2 },
+  dirt: { label: 'DIRT BIKE', max: 25, accel: 3.4, steer: 2.2, price: 140, color: '#7dff8f', w: 0.8, len: 2.3 },
+  atv: { label: 'ATV', max: 22, accel: 3.0, steer: 2.4, price: 200, color: '#7fd7ff', w: 2.0, len: 2.6 },
+};
+const wheelMat = new THREE.MeshStandardMaterial({ color: '#12161a', roughness: 0.9 });
+const vehicles = [];
+
+function buildVehicle(type, x, z) {
+  const spec = VEHICLE_TYPES[type];
+  const g = new THREE.Group();
+  const paint = new THREE.MeshStandardMaterial({ color: spec.color, roughness: 0.35, metalness: 0.45, emissive: spec.color, emissiveIntensity: 0.15 });
+  const bike = type === 'moto' || type === 'dirt';
+  if (bike) {
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(spec.w, 0.36, spec.len * 0.8), paint);
+    frame.position.y = 0.82; frame.castShadow = true; g.add(frame);
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 0.9, 0.16, 0.7), wheelMat);
+    seat.position.set(0, 1.06, -0.3); g.add(seat);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.1, 0.1), wheelMat);
+    bar.position.set(0, 1.14, 0.6); g.add(bar);
+    for (const wz of [spec.len * 0.42, -spec.len * 0.42]) {
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(type === 'dirt' ? 0.44 : 0.38, type === 'dirt' ? 0.44 : 0.38, 0.2, 12), wheelMat);
+      w.rotation.z = Math.PI / 2; w.position.set(0, type === 'dirt' ? 0.48 : 0.38, wz); g.add(w);
+    }
+  } else {
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(spec.w, 0.55, spec.len), paint);
+    chassis.position.y = 0.72; chassis.castShadow = true; g.add(chassis);
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 0.86, 0.6, spec.len * 0.44), blockMat.glass);
+    cabin.position.set(0, 1.26, -0.2); g.add(cabin);
+    if (type === 'atv') {
+      for (const [wx, wz] of [[-1.1, 0.95], [1.1, 0.95], [-1.1, -0.95], [1.1, -0.95]]) {
+        const w = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.36, 10), wheelMat);
+        w.rotation.z = Math.PI / 2; w.position.set(wx, 0.5, wz); g.add(w);
+      }
+    } else {
+      for (const [wx, wz] of [[-1, 1.4], [1, 1.4], [-1, -1.4], [1, -1.4]]) {
+        const w = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.34, 12), wheelMat);
+        w.rotation.z = Math.PI / 2; w.position.set(wx * (spec.w / 2), 0.44, wz); g.add(w);
+      }
+    }
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 0.7, 0.14, 0.08), new THREE.MeshBasicMaterial({ color: '#fff3c4' }));
+    lamp.position.set(0, 0.8, spec.len / 2 + 0.02); g.add(lamp);
+  }
+  g.position.set(x, heightAt(x, z), z);
+  scene.add(g);
+  const v = { mesh: g, speed: 0, yaw: 0, type, spec };
+  vehicles.push(v);
+  return v;
+}
+
+buildVehicle('sport', 8, 22);
+buildVehicle('moto', 2, 26);
+buildVehicle('dirt', -6, 30);
+registerLots();
+let community = { points: [], creatorPoints: [] };
+let creatorsDB = [];
+let newsDB = [];
+loadCommunity().then(({ creators, news }) => {
+  creatorsDB = creators || [];
+  newsDB = news || [];
+  community = buildCommunity({ scene, heightAt, rnd, creatorRow: D('creator'), addBox, M: world.M });
+  creatorsDB.forEach((c, i) => { if (i < 8) { try { community.placeCreator(c, i); } catch {} } });
+  community.creatorPoints.forEach((p) => community.points.push({ x: p.x, z: p.z, label: p.label, kind: 'profile', creator: p.creator }));
+});
+fetch('/api/events').then((r) => r.json()).then((evs) => { newsDB.push(...evs.map((e) => ({ title: `EVENT · ${e.title}`, body: e.body || '' }))); }).catch(() => {});
+fetch('/api/hunt/custom').then((r) => r.json()).then((rows) => { for (const r of rows) { try { hunt.place(r.type, r.x, r.z, {}); } catch {} } }).catch(() => {});
+setInterval(() => loadCommunity().then(({ creators, news }) => { creatorsDB = creators || []; newsDB = news || []; renderPeople(); }), 60000);
+for (const lot of world.lots) {
+  const ring = new THREE.Mesh(new THREE.RingGeometry(9.4, 10, 32), new THREE.MeshBasicMaterial({ color: '#e8b53c', transparent: true, opacity: 0.22, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(lot.x, heightAt(lot.x, lot.z) + 0.12, lot.z);
+  scene.add(ring);
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 2.4, 6), blockMat.dark);
+  post.position.set(lot.x + 6, heightAt(lot.x + 6, lot.z) + 1.2, lot.z);
+  scene.add(post);
+  const c = document.createElement('canvas'); c.width = 256; c.height = 96;
+  const cx = c.getContext('2d');
+  cx.fillStyle = '#07090b'; cx.fillRect(0, 0, 256, 96);
+  cx.strokeStyle = '#e8b53c'; cx.lineWidth = 4; cx.strokeRect(6, 6, 244, 84);
+  cx.fillStyle = '#e8b53c'; cx.font = '900 40px ui-sans-serif,sans-serif'; cx.textAlign = 'center';
+  cx.fillText('LOT ' + lot.id, 128, 46);
+  cx.fillStyle = '#8f9a93'; cx.font = '700 20px ui-monospace,monospace';
+  cx.fillText(lot.price + ' BUDS', 128, 76);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.2), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+  board.position.set(lot.x + 6, heightAt(lot.x + 6, lot.z) + 2.6, lot.z);
+  scene.add(board);
+}
+
+/* ============================ INPUT ============================ */
+const keys = new Set();
+addEventListener('keydown', (e) => {
+  keys.add(e.code);
+  if (!state.playing) return;
+  if (e.code === 'KeyE') interact();
+  if (e.code === 'KeyF') toggleVehicle();
+  if (e.code === 'KeyB') { toggleBuild(); renderHotbar(); }
+  if (/^Digit[1-8]$/.test(e.code)) pickStyle(Number(e.code.slice(5)) - 1);
+  if (e.code === 'KeyC') openCraft();
+  if (e.code === 'Escape') pause();
+  if (e.code === 'KeyV') player.camMode = (player.camMode + 1) % 4;
+  if (e.code === 'ControlLeft' || e.code === 'KeyX') player.crouch = !player.crouch;
+});
+addEventListener('keyup', (e) => keys.delete(e.code));
+
+let camYaw = 0, camPitch = 0.34, dragging = false, lastX = 0, lastY = 0;
+const isTouch = matchMedia('(hover: none)').matches;
+canvas.addEventListener('mousedown', (e) => {
+  if (state.buildMode && e.button === 0) { placeBlock(); return; }
+  if (state.buildMode && e.button === 2) { removeBlock(); return; }
+  dragging = true; lastX = e.clientX; lastY = e.clientY;
+});
+addEventListener('mouseup', () => (dragging = false));
+addEventListener('mousemove', (e) => {
+  if (!dragging || state.inCar) return;
+  camYaw -= (e.clientX - lastX) * 0.005;
+  camPitch = clamp(camPitch + (e.clientY - lastY) * 0.004, -0.15, 0.9);
+  lastX = e.clientX; lastY = e.clientY;
+});
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+addEventListener('wheel', (e) => {
+  if (!state.playing) return;
+  camPitch = clamp(camPitch + e.deltaY * 0.0012, -0.15, 0.9);
+}, { passive: true });
+
+// touch look
+let lookId = null, lookX = 0, lookY = 0;
+canvas.addEventListener('touchstart', (e) => {
+  const t = e.changedTouches[0];
+  lookId = t.identifier; lookX = t.clientX; lookY = t.clientY;
+}, { passive: true });
+canvas.addEventListener('touchmove', (e) => {
+  const t = [...e.changedTouches].find((x) => x.identifier === lookId);
+  if (!t || state.inCar) return;
+  camYaw -= (t.clientX - lookX) * 0.006;
+  camPitch = clamp(camPitch + (t.clientY - lookY) * 0.005, -0.15, 0.9);
+  lookX = t.clientX; lookY = t.clientY;
+}, { passive: true });
+canvas.addEventListener('touchend', () => (lookId = null));
+
+// joystick
+const stick = document.getElementById('stick');
+const knob = document.getElementById('knob');
+const move = { x: 0, y: 0 };
+let stickId = null;
+function stickMove(e) {
+  const t = [...e.changedTouches].find((x) => x.identifier === stickId);
+  if (!t) return;
+  const r = stick.getBoundingClientRect();
+  const dx = t.clientX - (r.left + r.width / 2);
+  const dy = t.clientY - (r.top + r.height / 2);
+  const m = Math.hypot(dx, dy) || 1;
+  const k = Math.min(1, m / (r.width / 2));
+  move.x = (dx / m) * k; move.y = (dy / m) * k;
+  knob.style.transform = `translate(${dx * 0.4}px,${dy * 0.4}px)`;
+}
+stick.addEventListener('touchstart', (e) => { stickId = e.changedTouches[0].identifier; stickMove(e); }, { passive: true });
+stick.addEventListener('touchmove', stickMove, { passive: true });
+stick.addEventListener('touchend', () => { stickId = null; move.x = 0; move.y = 0; knob.style.transform = ''; });
+document.querySelectorAll('#mobile .btns button').forEach((b) => {
+  b.addEventListener('click', () => {
+    const a = b.dataset.act;
+    if (a === 'jump') player.vel.y = 6.4;
+    if (a === 'use') interact();
+    if (a === 'car') toggleVehicle();
+    if (a === 'build') toggleBuild();
+    if (a === 'cam') player.camMode = (player.camMode + 1) % 4;
+    if (a === 'crouch') player.crouch = !player.crouch;
+    if (a === 'sprint') {
+      move.sprint = !move.sprint;
+      b.style.background = move.sprint ? '#39ff9b' : '';
+      b.style.color = move.sprint ? '#05130b' : '';
+    }
+  });
+});
+
+/* ============================ MOVEMENT / COLLISION ============================ */
+function resolve(pos, radius) {
+  for (const c of colliders) {
+    const p = c.mesh.position;
+    const dx = pos.x - p.x, dz = pos.z - p.z;
+    const ox = c.w / 2 + radius - Math.abs(dx);
+    const oz = c.d / 2 + radius - Math.abs(dz);
+    if (ox > 0 && oz > 0 && pos.y < p.y + c.h / 2 + 0.4) {
+      if (ox < oz) pos.x += Math.sign(dx) * ox;
+      else pos.z += Math.sign(dz) * oz;
+    }
+  }
+  pos.x = clamp(pos.x, -HALF + 2, HALF - 2);
+  pos.z = clamp(pos.z, -HALF + 2, HALF - 2);
+}
+
+function updatePlayer(dt) {
+  const fwd = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+  const side = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+  let ix = side - move.x * 1.2;
+  let iz = -fwd + move.y * 1.2;
+  const len = Math.hypot(ix, iz);
+  if (len > 1) { ix /= len; iz /= len; }
+
+  if (state.inCar) return driveVehicle(dt, ix, iz);
+
+  player.sprint = keys.has('ShiftLeft') || keys.has('ShiftRight') || move.sprint;
+  const moving = len > 0.05;
+  const target = player.crouch ? 2.6 : player.sprint && moving ? 10.4 : moving ? (state.inventory.seedpotion ? 9.2 : 7.2) : 0;
+  const dir = new THREE.Vector3(ix, 0, iz).applyAxisAngle(new THREE.Vector3(0, 1, 0), camYaw);
+  const accel = player.onGround ? (target > 8 ? 26 : 40) : 10;
+  player.vel.x = lerp(player.vel.x, dir.x * target, clamp(accel * dt / 8, 0, 1));
+  player.vel.z = lerp(player.vel.z, dir.z * target, clamp(accel * dt / 8, 0, 1));
+  player.vel.y -= 19 * dt;
+
+  if (player.onGround) player.coyote = 0.12; else player.coyote -= dt;
+  if (keys.has('Space') && player.coyote > 0 && !player.crouch) {
+    player.vel.y = player.sprint ? 7.6 : 6.4;
+    player.onGround = false; player.coyote = 0;
+  }
+
+  player.pos.addScaledVector(player.vel, dt);
+  if (inside) interiorBounds(); else resolve(player.pos, player.crouch ? 0.5 : 0.45);
+
+  if (!inside) {
+    const g = heightAt(player.pos.x, player.pos.z);
+    if (player.pos.y <= g) {
+      if (!player.onGround && player.vel.y < -9) rig.position.y -= 0.08;
+      player.pos.y = g; player.vel.y = 0; player.onGround = true;
+    }
+  }
+
+  if (moving) player.yaw = Math.atan2(dir.x, dir.z);
+  rig.position.copy(player.pos);
+  rig.rotation.y = player.yaw;
+  if (!state.inCar) {
+    const bob = player.crouch ? 0.28 : 0;
+    rig.scale.set(1, player.crouch ? 0.74 : 1, 1);
+    rig.position.y -= bob;
+  }
+  const cadence = player.sprint ? 0.026 : 0.014;
+  const swing = Math.sin(performance.now() * cadence) * (moving ? (player.sprint ? 1.05 : 0.7) : 0);
+  legL.rotation.x = swing; legR.rotation.x = -swing;
+  armL.rotation.x = -swing * 0.7; armR.rotation.x = swing * 0.7;
+
+  const dist = player.camMode === 0 ? 0.001 : player.camMode === 2 ? 4.6 : player.camMode === 3 ? 9.4 : 6.4;
+  const lift = (player.crouch ? 1.0 : 1.6) + (player.camMode === 0 ? 0.1 : 0);
+  const cx = player.pos.x + Math.sin(camYaw) * Math.cos(camPitch) * dist;
+  const cz = player.pos.z + Math.cos(camYaw) * Math.cos(camPitch) * dist;
+  const cy = player.pos.y + lift + Math.sin(camPitch) * dist;
+  camera.position.lerp(new THREE.Vector3(cx, cy, cz), clamp(dt * (player.camMode === 0 ? 22 : 9), 0, 1));
+  camera.lookAt(player.pos.x, player.pos.y + (player.crouch ? 0.9 : 1.3), player.pos.z);
+  rig.visible = player.camMode !== 0;
+}
+
+/* ============================ VEHICLES ============================ */
+function nearestVehicle() {
+  let best = null, bd = 4;
+  for (const v of vehicles) {
+    const d = v.mesh.position.distanceTo(player.pos);
+    if (d < bd) { bd = d; best = v; }
+  }
+  return best;
+}
+function toggleVehicle() {
+  if (state.inCar) {
+    const v = state.inCar;
+    state.inCar = null;
+    player.pos.set(v.mesh.position.x + 2.2, heightAt(v.mesh.position.x + 2.2, v.mesh.position.z), v.mesh.position.z);
+    rig.visible = true;
+    return;
+  }
+  const v = nearestVehicle();
+  if (!v) return toast('no ride nearby');
+  state.inCar = v;
+  v.yaw = player.yaw;
+  rig.visible = false;
+  toast(v.type === 'bike' ? 'bike' : 'car');
+}
+function driveVehicle(dt, ix, iz) {
+  const v = state.inCar;
+  const spec = v.spec;
+  const brake = iz < 0;
+  const accel = brake ? spec.accel * 1.4 : spec.accel;
+  v.speed = lerp(v.speed, iz !== 0 ? -iz * spec.max : 0, clamp(dt * accel, 0, 1));
+  const grip = clamp(Math.abs(v.speed) / 6, 0.15, 1);
+  v.yaw += ix * spec.steer * grip * dt * Math.sign(v.speed || 1);
+  v.mesh.rotation.y = v.yaw;
+  v.mesh.rotation.z = lerp(v.mesh.rotation.z, -ix * 0.12 * grip, clamp(dt * 6, 0, 1));
+  v.mesh.position.x += Math.sin(v.yaw) * v.speed * dt;
+  v.mesh.position.z += Math.cos(v.yaw) * v.speed * dt;
+  resolve(v.mesh.position, v.type === 'moto' || v.type === 'dirt' ? 0.7 : 1.6);
+  v.mesh.position.y = heightAt(v.mesh.position.x, v.mesh.position.z);
+  player.pos.copy(v.mesh.position);
+
+  const dist = player.camMode === 3 ? 13 : player.camMode === 2 ? 7.5 : 9.5;
+  const back = player.camMode === 0 ? 0.6 : dist;
+  camera.position.lerp(new THREE.Vector3(
+    v.mesh.position.x - Math.sin(v.yaw) * back,
+    v.mesh.position.y + (player.camMode === 0 ? 1.1 : 4.2),
+    v.mesh.position.z - Math.cos(v.yaw) * back
+  ), clamp(dt * 6, 0, 1));
+  camera.lookAt(v.mesh.position.x, v.mesh.position.y + 1.2, v.mesh.position.z);
+}
+
+/* ============================ INTERACT / COLLECT ============================ */
+const promptEl = document.getElementById('prompt');
+const clockEl = document.getElementById('clock');
+function toast(t) {
+  promptEl.textContent = t;
+  promptEl.classList.remove('hidden');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => promptEl.classList.add('hidden'), 1600);
+}
+
+function interact() {
+  if (inside) {
+    if (player.pos.z > 10.6) return leaveInterior();
+    if (inside.kind === 'shop' && Math.abs(player.pos.z + 4.5) < 5.2 && Math.abs(player.pos.x - inside.x) < 5.5) {
+      const item = SHOP_STOCK[inside.stock];
+      if (state.buds < item.price) return toast(`${item.label} · needs ${item.price} buds`);
+      state.buds -= item.price;
+      addRes(item.id, item.id === 'wood' ? 5 : item.id === 'glass' ? 3 : item.id === 'neon' ? 2 : 1);
+      toast(`${item.label} bought · -${item.price} buds`);
+      syncHud(); save();
+    } else if (inside.kind === 'garage') {
+      openWardrobe();
+    } else if (inside.kind === 'vault') {
+      if (state.missions.vault !== 'done') {
+        state.missions.vault = 'done'; state.buds += 150; bumpMissions('vault', 'x');
+        toast('VAULT OPENED · legendary find +150 buds'); syncHud(); save();
+      } else toast('vault already looted');
+    } else if (inside.kind === 'hq' && (state.inventory.seeds || 0) >= 3 && state.missions.deliver !== 'done') {
+      state.inventory.seeds -= 3; state.missions.deliver = 'done'; state.buds += 60;
+      toast('HQ accepted 3 seeds · +60 buds'); syncHud(); save();
+    } else toast(inside.name.toUpperCase());
+    return;
+  }
+  const dropTrap = Math.hypot(player.pos.x - (D('trap').x + 18), player.pos.z - (D('trap').z - 12)) < 5;
+  const dropCreator = Math.hypot(player.pos.x - D('creator').x, player.pos.z - D('creator').z) < 8;
+  if (state.parcel && (dropTrap || dropCreator)) {
+    state.parcel = null;
+    bumpMissions('delivery', 'x');
+    toast('parcel delivered · +progress');
+    save();
+    return;
+  }
+  if (!state.parcel && !prog.done.deliver1 && player.pos.distanceTo(new THREE.Vector3(HQ.x, 0, HQ.z + 9)) < 6) {
+    state.parcel = 'seed parcel';
+    toast('parcel picked up · take it to the Trap lounge');
+    return;
+  }
+  if (state.parcel && !dropTrap && !dropCreator) return toast('parcel in hand · drop at the Trap lounge or Creator Row');
+  const cp = community.points.find((p) => Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 3.6);
+  if (cp) {
+    if (cp.kind === 'kick') return openUrl(OFFICIAL.kick);
+    if (cp.kind === 'discord') return openUrl(OFFICIAL.discord);
+    if (cp.kind === 'directory') return openCommunity('streamers');
+    if (cp.kind === 'trophies') return toast(`${huntProgress.found.length} finds on record · keep filling the shelves`);
+    if (cp.kind === 'profile' && cp.creator) return openProfile(cp.creator);
+  }
+  const door = world.doors.find((d) => Math.hypot(d.x - player.pos.x, d.z - player.pos.z) < 3.4);
+  if (door) return enterInterior(door);
+  const near = items.find((i) => !i.userData.taken && i.position.distanceTo(player.pos) < 2.6);
+  if (near) return collect(near);
+  if (player.pos.distanceTo(new THREE.Vector3(HQ.x, 0, HQ.z + 9)) < 6) {
+    if ((state.inventory.seeds || 0) >= 3 && state.missions.deliver !== 'done') {
+      state.inventory.seeds -= 3;
+      state.missions.deliver = 'done';
+      state.buds += 60;
+      toast('HQ accepted 3 seeds · +60 buds');
+      syncHud(); save();
+      return;
+    }
+    return toast(state.missions.deliver === 'done' ? 'HQ says: stay safe out there' : 'bring 3 seeds here');
+  }
+  const t = trees.find((t) => t.position.distanceTo(player.pos) < 3.2);
+  if (t) { addRes('wood', 3); toast('+3 wood'); return; }
+  const r = rocks.find((r) => r.position.distanceTo(player.pos) < 2.6);
+  if (r) { addRes('stone', 2); toast('+2 stone'); return; }
+  const lever = hunt.vaultDoors.find((l) => !l.userData.on && l.position.distanceTo(player.pos) < 2.8);
+  if (lever) {
+    hunt.hitLever(lever, () => {
+      hunt.revealStash(DISTRICTS.find((d) => d.id === 'tunnels').x, DISTRICTS.find((d) => d.id === 'tunnels').z - 8);
+      toast('all three levers down — stash opened');
+    });
+    bumpMissions('lever', 'x');
+    toast(`lever ${hunt.puzzle.hit}/${hunt.puzzle.total}`);
+    blip('rare');
+    save();
+    return;
+  }
+  const node = nodes.find((n) => n.userData.cool <= 0 && n.position.distanceTo(player.pos) < 2.6);
+  if (node) {
+    const kind = NODE_KINDS[node.userData.kind];
+    const n = 1 + Math.floor(rnd() * 2);
+    addRes(kind.yield, n);
+    toast(`+${n} ${kind.yield}`);
+    node.userData.cool = 25;
+    node.visible = false;
+    return;
+  }
+  const lot = (world.lots || []).find((l) => Math.hypot(l.x - player.pos.x, l.z - player.pos.z) < 8);
+  if (lot) {
+    if (lot.owner === state.name) return toast(`LOT ${lot.id} · yours — build here`);
+    return buyLot(lot);
+  }
+  toast('nothing here');
+}
+
+function collect(mesh) {
+  mesh.userData.taken = true;
+  mesh.userData.pop = 0;
+  state.collected.push(mesh.userData.id);
+  const bud = (RARITY[mesh.userData.rarity] || RARITY.common).buds;
+  state.buds += bud;
+  addRes(mesh.userData.typeId, 1);
+  discovered(mesh);
+  prog.stats.finds++;
+  prog.stats.byRarity[mesh.userData.rarity] = (prog.stats.byRarity[mesh.userData.rarity] || 0) + 1;
+  addXp(prog, { common: 6, uncommon: 10, rare: 18, epic: 40, legendary: 80, mythic: 160 }[mesh.userData.rarity] || 6, levelUp);
+  bumpMissions('type', mesh.userData.typeId);
+  checkAch();
+  blip(mesh.userData.rarity);
+  showFind(mesh);
+  fetch('/api/find', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ player: state.name, item: mesh.userData.typeId }) });
+  if (state.collected.length >= items.length) toast('EVERYTHING FOUND — you are the GOAT');
+  syncHud(); save();
+}
+
+function showFind(mesh) {
+  const spec = RARITY[mesh.userData.rarity] || RARITY.common;
+  const el = document.createElement('div');
+  el.className = 'find';
+  el.innerHTML = `<b>${spec.label}</b><span>${mesh.userData.name}</span>`;
+  el.style.setProperty('--c', spec.color);
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 2600);
+}
+
+function levelUp(lvl) {
+  toast(`LEVEL ${lvl} · ${unlockText(lvl)}`);
+  blip('legendary');
+  for (const u of LEVEL_UNLOCKS[lvl] || []) grant(u);
+  syncHud(); save();
+}
+const LEVEL_UNLOCKS = {
+  2: ['style:planter'], 3: ['hat:beanie'], 4: ['deco:lamp'], 5: ['vehicle:dirt'],
+  8: ['style:gold'], 10: ['hat:crown'], 12: ['vehicle:atv'], 15: ['outfit:goat'], 20: ['deco:pylon'],
+};
+const unlockText = (l) => (LEVEL_UNLOCKS[l] || ['keep going'])[0].replace(':', ' ');
+function grant(u) {
+  prog.unlock[u] = 1;
+  const [kind, id] = u.split(':');
+  if (kind === 'vehicle') { state.garage = [...new Set([...(state.garage || []), id])]; }
+  if (kind === 'style') { const s = STYLES.find((x) => x.id === id); if (s) s.unlocked = true; }
+  if (kind === 'outfit' && id === 'goat') { state.cosmetics.goat = true; applyCosmetics(); }
+  if (kind === 'hat') { state.cosmetics.hat = id; applyCosmetics(); }
+}
+function checkAch() {
+  for (const a of checkAchievements(prog)) {
+    toast(`ACHIEVEMENT · ${a.title}`);
+    if (a.xp) addXp(prog, a.xp, levelUp);
+    save();
+  }
+}
+function bumpMissions(kind, value) {
+  for (const m of MISSIONS) {
+    if (m.done) continue;
+    if (prog.done[m.id]) continue;
+    let hit = false;
+    if (kind === 'type' && m.type === 'type' && m.types.includes(value)) hit = true;
+    else if (kind === m.type) hit = true;
+    if (!hit) continue;
+    prog.progress[m.id] = (prog.progress[m.id] || 0) + (kind === 'dist' ? value : 1);
+    if (prog.progress[m.id] >= m.need) completeMission(m);
+    syncJournal();
+  }
+}
+function completeMission(m) {
+  prog.done[m.id] = 1;
+  state.buds += m.buds;
+  addXp(prog, m.xp, levelUp);
+  if (m.unlock) grant(m.unlock);
+  toast(`MISSION DONE · ${m.title} · +${m.buds} buds +${m.xp} xp`);
+  blip('epic');
+  checkAch(); syncHud(); save();
+}
+
+function addRes(k, n) {
+  state.inventory[k] = (state.inventory[k] || 0) + n;
+  renderInv();
+}
+
+/* ============================ BUILD ============================ */
+const buildMat = {
+  wood: new THREE.MeshStandardMaterial({ color: '#8a5a32', roughness: 0.9 }),
+  stone: new THREE.MeshStandardMaterial({ color: '#7d8489', roughness: 0.95 }),
+  brick: new THREE.MeshStandardMaterial({ color: '#b5623f', roughness: 0.9 }),
+  glass: new THREE.MeshStandardMaterial({ color: '#8fe6ff', transparent: true, opacity: 0.55, metalness: 0.3 }),
+  neon: new THREE.MeshStandardMaterial({ color: '#39ff9b', emissive: '#39ff9b', emissiveIntensity: 1.2 }),
+  gold: new THREE.MeshStandardMaterial({ color: '#e8b53c', metalness: 0.8, roughness: 0.3, emissive: '#4a3204', emissiveIntensity: 0.4 }),
+  lamp: new THREE.MeshStandardMaterial({ color: '#ffe9a8', emissive: '#ffe9a8', emissiveIntensity: 1.6 }),
+  planter: new THREE.MeshStandardMaterial({ color: '#3f8a45', roughness: 0.9 }),
+};
+const STYLES = [
+  { id: 'wood', label: 'WOOD', cost: { wood: 1 }, solid: true },
+  { id: 'stone', label: 'STONE', cost: { stone: 1 }, solid: true },
+  { id: 'brick', label: 'BRICK', cost: { stone: 2, wood: 1 }, solid: true },
+  { id: 'glass', label: 'GLASS', cost: { glass: 1 }, solid: true },
+  { id: 'neon', label: 'NEON', cost: { neon: 1 }, solid: true },
+  { id: 'gold', label: 'GOLD', cost: { gold: 1 }, solid: true },
+  { id: 'lamp', label: 'LAMP', cost: { wood: 1, lamp: 1 }, solid: false, h: 1.4, w: 0.5 },
+  { id: 'planter', label: 'PLANTER', cost: { wood: 1, fiber: 2 }, solid: false, h: 0.9, w: 1.2 },
+];
+let selectedStyle = 0;
+const ghost = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshStandardMaterial({ color: '#39ff9b', transparent: true, opacity: 0.35 }));
+ghost.visible = false;
+scene.add(ghost);
+const ghostBad = new THREE.MeshStandardMaterial({ color: '#ff6b6b', transparent: true, opacity: 0.35 });
+
+function toggleBuild() {
+  state.buildMode = !state.buildMode;
+  ghost.visible = state.buildMode;
+  document.getElementById('hotbar').classList.toggle('hidden', !state.buildMode);
+  document.getElementById('btnBuild').style.background = state.buildMode ? '#39ff9b' : '';
+  document.getElementById('btnBuild').style.color = state.buildMode ? '#05130b' : '';
+  if (state.buildMode) toast('1-8 pick · click place · right-click remove');
+}
+
+function style() { return STYLES[selectedStyle]; }
+
+function propertyAt(x, z) {
+  const lots = world.lots || [];
+  return lots.find((l) => Math.hypot(l.x - x, l.z - z) < 10) || null;
+}
+
+function ghostCell() {
+  const p = player.pos.clone();
+  const reach = state.inCar ? 8 : 3.6;
+  p.add(new THREE.Vector3(Math.sin(camYaw), 0, Math.cos(camYaw)).multiplyScalar(reach));
+  p.x = Math.round(p.x / 2) * 2;
+  p.z = Math.round(p.z / 2) * 2;
+  let y = Math.round(heightAt(p.x, p.z) / 2) * 2 + 1;
+  // stack on top of whatever is already there
+  for (const c of colliders) {
+    if (Math.abs(c.mesh.position.x - p.x) < 1.05 && Math.abs(c.mesh.position.z - p.z) < 1.05 && c.h >= 1.9) {
+      y = Math.max(y, c.mesh.position.y + c.h / 2 + 1);
+    }
+  }
+  for (const b of state.blocks) {
+    if (Math.abs(b.x - p.x) < 1.05 && Math.abs(b.z - p.z) < 1.05) y = Math.max(y, b.y + (b.solid ? 2 : 1));
+  }
+  p.y = y;
+  return p;
+}
+
+function canBuildAt(cell) {
+  const lot = propertyAt(cell.x, cell.z);
+  const inSektion = Math.hypot(cell.x, cell.z) < 58;
+  if (!inSektion && !(lot && lot.owner === state.name)) return 'only in the Sektion or a lot you own';
+  const clash = colliders.some((c) =>
+    Math.abs(c.mesh.position.x - cell.x) < 1.05 && Math.abs(c.mesh.position.z - cell.z) < 1.05 &&
+    Math.abs(c.mesh.position.y - cell.y) < 1.05) ||
+    state.blocks.some((b) => Math.abs(b.x - cell.x) < 1.05 && Math.abs(b.z - cell.z) < 1.05 && Math.abs(b.y - cell.y) < 1.05);
+  if (clash) return 'cell occupied';
+  if (Math.hypot(cell.x - player.pos.x, cell.z - player.pos.z) < 1.2) return 'you are standing there';
+  return null;
+}
+
+function refreshGhost() {
+  if (!state.buildMode) return;
+  const s = style();
+  ghost.scale.set((s.w || 2) / 2, (s.h || 2) / 2, (s.w || 2) / 2);
+  ghost.position.copy(ghostCell());
+  const msg = canBuildAt(ghost.position);
+  ghost.material = msg ? ghostBad : new THREE.MeshStandardMaterial({ color: '#39ff9b', transparent: true, opacity: 0.35 });
+  ghost.visible = true;
+}
+
+function placeBlock() {
+  const s = style();
+  const cell = ghostCell();
+  const msg = canBuildAt(cell);
+  if (msg) return toast(msg);
+  for (const [k, v] of Object.entries(s.cost)) {
+    if ((state.inventory[k] || 0) < v) return toast(`need ${v} ${k}`);
+  }
+  for (const [k, v] of Object.entries(s.cost)) state.inventory[k] -= v;
+
+  let m;
+  if (s.id === 'lamp') {
+    m = new THREE.Group();
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.3, 6), buildMat.wood);
+    post.position.y = 0.65; m.add(post);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), buildMat.lamp);
+    bulb.position.y = 1.35; m.add(bulb);
+    const lt = new THREE.PointLight('#ffe9a8', 2.6, 12); lt.position.y = 1.4; m.add(lt);
+  } else if (s.id === 'planter') {
+    m = new THREE.Group();
+    const tub = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.5, 1.2), buildMat.wood);
+    tub.position.y = 0.25; m.add(tub);
+    for (let k = 0; k < 3; k++) {
+      const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.7, 5), buildMat.planter);
+      leaf.position.set(-0.3 + k * 0.3, 0.8, (k % 2) * 0.2 - 0.1); m.add(leaf);
+    }
+  } else {
+    m = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), buildMat[s.id]);
+  }
+  m.position.copy(cell);
+  m.castShadow = true; m.receiveShadow = true;
+  scene.add(m);
+  if (s.solid) addBox(m, 2, 2, 2);
+  state.blocks.push({ x: cell.x, y: cell.y, z: cell.z, m: s.id, solid: s.solid ? 1 : 0 });
+  prog.stats.blocks++;
+  if (propertyAt(cell.x, cell.z)?.owner === state.name) {
+    bumpMissions('build', 'x');
+    const styles = new Set(state.blocks.filter((b) => propertyAt(b.x, b.z)?.owner === state.name).map((b) => b.m));
+    prog.progress.buildmix = styles.size;
+    if (styles.size >= 4) completeMission(missionById('buildmix'));
+  }
+  checkAch();
+  renderInv(); save(); refreshGhost();
+}
+
+function removeBlock() {
+  const cell = ghostCell();
+  const hit = colliders.find((c) =>
+    Math.abs(c.mesh.position.x - cell.x) < 1.15 && Math.abs(c.mesh.position.z - cell.z) < 1.15 &&
+    Math.abs(c.mesh.position.y - cell.y) < 1.6);
+  const decor = state.blocks.find((b) => !b.solid && Math.abs(b.x - cell.x) < 1.15 && Math.abs(b.z - cell.z) < 1.15);
+  if (!hit && !decor) return toast('nothing to remove');
+  if (hit) {
+    const rec = state.blocks.find((b) => b.solid && Math.abs(b.x - hit.mesh.position.x) < 0.6 && Math.abs(b.z - hit.mesh.position.z) < 0.6);
+    scene.remove(hit.mesh);
+    colliders.splice(colliders.indexOf(hit), 1);
+    if (rec) {
+      const s = STYLES.find((x) => x.id === rec.m);
+      if (s) for (const [k, v] of Object.entries(s.cost)) addRes(k, Math.ceil(v / 2));
+      state.blocks.splice(state.blocks.indexOf(rec), 1);
+    }
+  } else {
+    scene.remove(decor.mesh);
+    const s = STYLES.find((x) => x.id === decor.m);
+    if (s) for (const [k, v] of Object.entries(s.cost)) addRes(k, Math.ceil(v / 2));
+    state.blocks.splice(state.blocks.indexOf(decor), 1);
+  }
+  renderInv(); save(); refreshGhost();
+}
+
+function pickStyle(i) {
+  selectedStyle = clamp(i, 0, STYLES.length - 1);
+  document.querySelectorAll('#hotbar .slot').forEach((el, k) => el.classList.toggle('on', k === selectedStyle));
+  refreshGhost();
+}
+function renderHotbar() {
+  const bar = document.getElementById('hotbar');
+  bar.innerHTML = '';
+  STYLES.forEach((s, i) => {
+    const el = document.createElement('button');
+    el.className = 'slot' + (i === selectedStyle ? ' on' : '');
+    const have = Object.entries(s.cost).every(([k, v]) => (state.inventory[k] || 0) >= v);
+    el.style.borderColor = have ? '' : '#ff6b6b55';
+    el.innerHTML = `<b>${i + 1}</b><span>${s.label}</span>`;
+    el.onclick = () => pickStyle(i);
+    bar.appendChild(el);
+  });
+}
+
+/* ============================ RESOURCE NODES ============================ */
+const NODE_KINDS = {
+  fiber: { color: '#7dff8f', geo: () => new THREE.ConeGeometry(0.5, 1.2, 5), yield: 'fiber' },
+  scrap: { color: '#c8b18b', geo: () => new THREE.BoxGeometry(1, 0.7, 1), yield: 'scrap' },
+  crystal: { color: '#b9a8ff', geo: () => new THREE.OctahedronGeometry(0.6), yield: 'crystal' },
+};
+const nodes = [];
+function spawnNodes(kindId, count, cx, cz, r) {
+  const kind = NODE_KINDS[kindId];
+  for (let i = 0; i < count; i++) {
+    const a = rnd() * Math.PI * 2, rr = 6 + rnd() * r;
+    const x = cx + Math.cos(a) * rr, z = cz + Math.sin(a) * rr;
+    const m = new THREE.Mesh(kind.geo(), new THREE.MeshStandardMaterial({ color: kind.color, emissive: kind.color, emissiveIntensity: 0.5, roughness: 0.6 }));
+    m.position.set(x, heightAt(x, z) + 0.6, z);
+    m.castShadow = true;
+    m.userData = { kind: kindId, cool: 0 };
+    scene.add(m);
+    nodes.push(m);
+  }
+}
+spawnNodes('fiber', 14, D('green').x, D('green').z, D('green').r - 12);
+spawnNodes('scrap', 12, D('trap').x, D('trap').z, D('trap').r - 14);
+spawnNodes('crystal', 10, D('tunnels').x, D('tunnels').z, D('tunnels').r - 14);
+
+/* ============================ PROPERTY ============================ */
+function registerLots() {
+  const e = D('estates');
+  for (let i = 0; i < 6; i++) {
+    const x = e.x - 45 + i * 18, z = e.z - 12;
+    world.lots.push({ id: i + 1, x, z, owner: state.lots?.[i] ? state.name : null, price: 250 + i * 50 });
+  }
+}
+function buyLot(lot) {
+  if (lot.owner === state.name) return toast('already yours');
+  if (state.buds < lot.price) return toast(`lot ${lot.id} costs ${lot.price} buds`);
+  state.buds -= lot.price;
+  state.lots = state.lots || {};
+  state.lots[lot.id - 1] = 1;
+  lot.owner = state.name;
+  prog.stats.lots = Object.keys(state.lots || {}).length;
+  bumpMissions('lots', 'x'); checkAch();
+  state.buds += 0;
+  toast(`LOT ${lot.id} is yours · build inside the marked area`);
+  syncHud(); save();
+}
+
+/* ============================ CRAFT ============================ */
+const RECIPES = [
+  { id: 'wood', name: 'wood block', cost: { wood: 2 } },
+  { id: 'stone', name: 'stone block', cost: { stone: 2 } },
+  { id: 'brick', name: 'brick block', cost: { stone: 3, wood: 1 } },
+  { id: 'glass', name: 'glass block', cost: { stone: 1, seeds: 1 } },
+  { id: 'neon', name: 'neon block', cost: { seeds: 2, stone: 2 } },
+  { id: 'gold', name: 'gold block', cost: { crystal: 1, stone: 2 } },
+  { id: 'lamp', name: 'lamp post', cost: { wood: 2, scrap: 2 } },
+  { id: 'planter', name: 'planter', cost: { wood: 1, fiber: 3 } },
+];
+function openCraft() {
+  document.getElementById('craftPanel').classList.remove('hidden');
+  const r = document.getElementById('recipes');
+  r.innerHTML = '';
+  for (const rec of RECIPES) {
+    const can = Object.entries(rec.cost).every(([k, v]) => (state.inventory[k] || 0) >= v);
+    const el = document.createElement('div');
+    el.className = 'recipe';
+    el.innerHTML = `<span>${rec.name} <em style="opacity:.6">${Object.entries(rec.cost).map(([k, v]) => v + '×' + k).join(' + ')}</em></span>`;
+    const b = document.createElement('button');
+    b.textContent = 'craft';
+    b.className = can ? 'primary' : '';
+    b.onclick = () => {
+      if (!can) return toast('missing materials');
+      for (const [k, v] of Object.entries(rec.cost)) state.inventory[k] -= v;
+      addRes(rec.id, 1);
+      selectedMat = rec.id;
+      openCraft();
+      save();
+    };
+    el.appendChild(b);
+    r.appendChild(el);
+  }
+  renderInv();
+}
+function renderInv() {
+  const el = document.getElementById('inv');
+  if (!el) return;
+  el.innerHTML = Object.entries(state.inventory).filter(([, v]) => v > 0)
+    .map(([k, v]) => `<div class="invrow"><span>${k}</span><b>${v}</b></div>`).join('') || '<div class="invrow">empty</div>';
+}
+
+/* ============================ WARDROBE + GARAGE ============================ */
+const SLOTS = [
+  { key: 'hoodie', label: 'hoodie', opts: [['#39ff9b', 0], ['#a06bff', 0], ['#e8b53c', 0], ['#f2f4f0', 0], ['#ff5e5b', 60], ['#7fd7ff', 60]] },
+  { key: 'pants', label: 'pants', opts: [['#2a3138', 0], ['#1a1a20', 0], ['#4a5560', 40], ['#5a3f2c', 40]] },
+  { key: 'sneakers', label: 'sneakers', opts: [['#f2f4f0', 0], ['#39ff9b', 40], ['#e8b53c', 40], ['#ff5e5b', 40]] },
+  { key: 'hat', label: 'hat', opts: [['cap', 0], ['beanie', 30], ['crown', 90], ['none', 0]] },
+  { key: 'chain', label: 'chain', opts: [['off', 0], ['gold', 80]] },
+  { key: 'glasses', label: 'shades', opts: [['off', 0], ['on', 55]] },
+  { key: 'goat', label: 'GOAT outfit', opts: [['off', 0], ['on', 250]] },
+];
+function openWardrobe() {
+  document.getElementById('pause').classList.add('hidden');
+  document.getElementById('wardrobe').classList.remove('hidden');
+  const box = document.getElementById('wSlots');
+  box.innerHTML = '';
+  for (const s of SLOTS) {
+    const row = document.createElement('div');
+    row.className = 'recipe';
+    row.innerHTML = `<span>${s.label}</span>`;
+    const wrap = document.createElement('span');
+    for (const [val, price] of s.opts) {
+      const b = document.createElement('button');
+      b.textContent = val === 'off' ? '—' : val;
+      b.style.marginLeft = '4px';
+      if (price) b.title = `${price} buds`;
+      b.onclick = () => {
+        if (price && state.buds < price) return note(`need ${price} buds`);
+        if (price) state.buds -= price;
+        applySlot(s.key, val);
+        note(`${s.label} → ${val}`);
+        syncHud(); save(); openWardrobe();
+      };
+      wrap.appendChild(b);
+    }
+    row.appendChild(wrap);
+    box.appendChild(row);
+  }
+  const gb = document.getElementById('wGarage');
+  gb.innerHTML = '';
+  for (const [type, spec] of Object.entries(VEHICLE_TYPES)) {
+    const owned = (state.garage || []).includes(type);
+    const row = document.createElement('div');
+    row.className = 'recipe';
+    row.innerHTML = `<span>${spec.label}</span>`;
+    const b = document.createElement('button');
+    b.textContent = owned ? 'spawn' : `${spec.price} buds`;
+    b.onclick = () => {
+      if (!owned) {
+        if (state.buds < spec.price) return note(`need ${spec.price} buds`);
+        state.buds -= spec.price;
+        state.garage = [...(state.garage || []), type];
+        note(`${spec.label} unlocked`);
+      } else {
+        const p = player.pos;
+        buildVehicle(type, p.x + Math.sin(player.yaw) * 3, p.z + Math.cos(player.yaw) * 3);
+        note(`${spec.label} delivered`);
+      }
+      syncHud(); save(); openWardrobe();
+    };
+    row.appendChild(b);
+    gb.appendChild(row);
+  }
+}
+function applySlot(key, val) {
+  const c = state.cosmetics;
+  if (key === 'chain') c.chain = val === 'gold';
+  else if (key === 'glasses') c.glasses = val === 'on';
+  else if (key === 'goat') c.goat = val === 'on';
+  else if (key === 'hat') c.hat = val === 'none' ? '' : val;
+  else c[key] = val;
+  applyCosmetics();
+}
+const note = (t) => { document.getElementById('wNote').textContent = t; };
+document.getElementById('openWardrobe').onclick = openWardrobe;
+document.getElementById('closeWardrobe').onclick = () => {
+  document.getElementById('wardrobe').classList.add('hidden');
+  state.playing = true;
+};
+
+/* ============================ REALTIME MULTIPLAYER ============================ */
+const peers = new Map();
+let socket = null;
+const chatLog = document.getElementById('chatLog');
+const chatInput = document.getElementById('chatInput');
+state.friends = state.friends || [];
+
+function nameSprite(text, color) {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 64;
+  const g2 = c.getContext('2d');
+  g2.fillStyle = '#05070acc'; g2.fillRect(0, 0, 256, 64);
+  g2.fillStyle = color; g2.font = '700 28px ui-sans-serif,sans-serif'; g2.textAlign = 'center';
+  g2.fillText(String(text).slice(0, 16), 128, 42);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+}
+
+function addPeer(p) {
+  if (!p.id || p.id === state.id) return;
+  let e = peers.get(p.id);
+  if (!e) {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.6, 3, 10), new THREE.MeshStandardMaterial({ color: p.color || '#7fd7ff', transparent: true, opacity: 0.9 }));
+    body.position.y = 1; g.add(body);
+    const label = nameSprite(p.name, p.color || '#7fd7ff');
+    label.position.y = 2.1; label.scale.set(1.6, 0.4, 1); g.add(label);
+    g.userData = { target: new THREE.Vector3(p.x, p.y, p.z), name: p.name };
+    scene.add(g);
+    e = g;
+    peers.set(p.id, g);
+  }
+  e.userData.target.set(p.x, p.y, p.z);
+  e.userData.name = p.name;
+  e.visible = true;
+}
+
+function removePeer(id) {
+  const g = peers.get(id);
+  if (!g) return;
+  scene.remove(g);
+  peers.delete(id);
+}
+
+function connectWS() {
+  try {
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    socket = new WebSocket(`${proto}://${location.host}/ws`);
+    socket.onopen = () => socket.send(JSON.stringify({ t: 'hi', id: state.id, name: state.name, color: state.cosmetics.hoodie, x: player.pos.x, z: player.pos.z }));
+    socket.onmessage = (ev) => {
+      let m;
+      try { m = JSON.parse(ev.data); } catch { return; }
+      if (m.t === 'peers') {
+        document.getElementById('online').textContent = m.n;
+        const ids = new Set();
+        for (const p of m.people) { if (p.id === state.id) continue; ids.add(p.id); addPeer(p); }
+        for (const id of [...peers.keys()]) if (!ids.has(id)) removePeer(id);
+      } else if (m.t === 'chat') {
+        const line = document.createElement('div');
+        line.innerHTML = `<b>${m.name}</b> ${m.text}`;
+        chatLog.appendChild(line);
+        while (chatLog.children.length > 7) chatLog.firstChild.remove();
+      }
+    };
+    socket.onclose = () => setTimeout(connectWS, 4000);
+  } catch {}
+}
+setInterval(() => {
+  if (socket?.readyState === 1) socket.send(JSON.stringify({ t: 'pos', x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: player.yaw }));
+}, 90);
+
+addEventListener('keydown', (e) => {
+  if (e.code === 'Enter' && state.playing) {
+    if (chatInput.classList.contains('hidden')) { chatInput.classList.remove('hidden'); chatInput.focus(); }
+    else {
+      const text = chatInput.value.trim();
+      if (text && socket?.readyState === 1) socket.send(JSON.stringify({ t: 'chat', text }));
+      chatInput.value = '';
+      chatInput.classList.add('hidden');
+    }
+  }
+});
+chatInput.addEventListener('keydown', (e) => { if (e.code === 'Enter') e.stopPropagation(); });
+
+async function toggleFriend(slug) {
+  const on = !state.friends.includes(slug);
+  state.friends = on ? [...state.friends, slug] : state.friends.filter((f) => f !== slug);
+  fetch('/api/friends', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ player: state.id, friend: slug, on }) }).catch(() => {});
+  save();
+  toast(on ? 'friend added' : 'friend removed');
+}
+
+/* ============================ COMMUNITY ============================ */
+const openUrl = (u) => { if (u) window.open(u, '_blank', 'noopener'); else toast('no link set'); };
+
+function renderPeople() {
+  const list = document.getElementById('peopleList');
+  if (!list) return;
+  list.innerHTML = creatorsDB.map((c) => `<div class="person">
+    <div class="av" style="background:${c.color || '#39ff9b'}">${(c.name || '?').slice(0, 1).toUpperCase()}</div>
+    <div><b>${c.name}</b><span>${c.role}</span></div>
+    ${c.live ? '<span class="live">LIVE</span>' : ''}
+    <button data-prof="${c.slug}">open</button></div>`).join('') || '<p class="save">no creators yet</p>';
+  const news = document.getElementById('newsList');
+  news.innerHTML = (newsDB || []).map((a) => `<div class="news"><b>${a.title}</b>${a.body || ''}</div>`).join('');
+}
+function openCommunity(mode) {
+  document.getElementById('pause').classList.add('hidden');
+  document.getElementById('community').classList.remove('hidden');
+  document.getElementById('comTitle').textContent = mode === 'streamers' ? 'MEET THE STREAMERS' : 'COMMUNITY BOARD';
+  renderPeople();
+}
+function openProfile(c) {
+  document.getElementById('community').classList.add('hidden');
+  document.getElementById('profile').classList.remove('hidden');
+  document.getElementById('pName').textContent = c.name;
+  document.getElementById('pRole').textContent = c.role || 'CREATOR';
+  document.getElementById('pBio').textContent = c.bio || '';
+  const box = document.getElementById('pLinks');
+  box.innerHTML = '';
+  for (const [label, url] of [['WATCH', c.kick], ['DISCORD', c.discord], ['SOCIAL', c.social]]) {
+    if (!url) continue;
+    const b = document.createElement('button');
+    b.className = 'primary';
+    b.textContent = label;
+    b.onclick = () => openUrl(url);
+    box.appendChild(b);
+  }
+  const fb = document.createElement('button');
+  fb.className = 'ghost';
+  fb.textContent = state.friends.includes(c.name) ? 'UNFRIEND' : 'ADD FRIEND';
+  fb.onclick = () => { toggleFriend(c.name); fb.textContent = state.friends.includes(c.name) ? 'UNFRIEND' : 'ADD FRIEND'; };
+  box.appendChild(fb);
+  if (!box.children.length) box.innerHTML = '<p class="save">no links set</p>';
+}
+document.getElementById('ctaDiscord').onclick = () => openUrl(OFFICIAL.discord);
+document.getElementById('ctaWatch').onclick = () => openUrl(OFFICIAL.kick);
+document.getElementById('ctaPeople').onclick = () => openCommunity('board');
+document.getElementById('ctaStreamers').onclick = () => openCommunity('streamers');
+document.getElementById('closeCommunity').onclick = () => {
+  document.getElementById('community').classList.add('hidden');
+  state.playing = true;
+};
+document.getElementById('closeProfile').onclick = () => {
+  document.getElementById('profile').classList.add('hidden');
+  state.playing = true;
+};
+document.addEventListener('click', (e) => {
+  const slug = e.target.dataset?.prof;
+  if (!slug) return;
+  const c = creatorsDB.find((x) => x.slug === slug);
+  if (c) openProfile(c);
+});
+
+/* ============================ JOURNAL / TRIALS ============================ */
+const beacons = document.createElement('div');
+beacons.innerHTML = '<div id="beacon" class="hidden"></div><div id="beaconLbl" class="hidden"></div>';
+document.body.appendChild(beacons);
+
+function syncJournal() {
+  const lvlEl = document.getElementById('lvl');
+  if (lvlEl) {
+    lvlEl.textContent = prog.level;
+    const need = xpFor(prog.level);
+    document.getElementById('xpTxt').textContent = `${prog.xp}/${need}`;
+    document.querySelector('#xpBar i').style.width = `${clamp((prog.xp / need) * 100, 0, 100)}%`;
+  }
+  const list = document.getElementById('jList');
+  if (!list || list.parentElement.classList.contains('hidden')) return;
+  list.innerHTML = '';
+  for (const m of MISSIONS) {
+    const done = prog.done[m.id];
+    const got = Math.min(prog.progress[m.id] || 0, m.need);
+    const row = document.createElement('div');
+    row.className = 'mis' + (done ? ' done' : '');
+    row.innerHTML = `<div><b>${m.cat}</b>${m.title}<span style="color:var(--dim);font-size:10px;display:block">${m.desc} · +${m.buds} buds +${m.xp} xp</span></div>
+      <div style="display:flex;gap:8px;align-items:center"><div class="bar"><i style="width:${(got / m.need) * 100}%"></i></div><span style="font-size:10px;color:var(--dim)">${got}/${m.need}</span></div>`;
+    const b = document.createElement('button');
+    b.textContent = done ? 'done' : prog.active === m.id ? 'tracking' : 'track';
+    if (!done) b.onclick = () => { prog.active = m.id; if (m.type === 'trial') startTrial(m.id); syncJournal(); save(); };
+    row.appendChild(b);
+    list.appendChild(row);
+  }
+  const s = prog.stats;
+  document.getElementById('jStats').innerHTML = `
+    <div class="invrow"><span>level</span><b>${prog.level}</b></div>
+    <div class="invrow"><span>finds</span><b>${s.finds}</b></div>
+    <div class="invrow"><span>rare+ found</span><b>${s.byRarity.rare + s.byRarity.epic + s.byRarity.legendary + s.byRarity.mythic}</b></div>
+    <div class="invrow"><span>walked m</span><b>${Math.round(s.dist)}</b></div>
+    <div class="invrow"><span>driven m</span><b>${Math.round(s.driven)}</b></div>
+    <div class="invrow"><span>blocks placed</span><b>${s.blocks}</b></div>
+    <div class="invrow"><span>achievements</span><b>${Object.keys(prog.ach).length}/${ACHIEVEMENT_COUNT}</b></div>`;
+  document.getElementById('jTrack').textContent = prog.active ? `tracking: ${missionById(prog.active)?.title}` : 'no mission tracked';
+}
+
+const TRIALS = {
+  race1: { name: 'Sektion circuit', limit: 95, cps: [[120, 0], [147, 147], [0, 208], [-147, 147], [-208, 0], [-147, -147], [0, -208], [147, -147]] },
+  race2: { name: 'Greenlands trail', limit: 70, cps: [[178, 60], [210, 100], [178, 116], [146, 140], [178, 172]] },
+};
+let trial = null;
+
+function startTrial(id) {
+  const t = TRIALS[id];
+  if (!t) return;
+  trial = { id, i: 0, t0: performance.now(), t, meshes: [] };
+  for (const [x, z] of t.cps) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.16, 8, 20), new THREE.MeshStandardMaterial({ color: '#e8b53c', emissive: '#e8b53c', emissiveIntensity: 1.2 }));
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(x, heightAt(x, z) + 2, z);
+    scene.add(ring);
+    trial.meshes.push(ring);
+  }
+  toast(`${t.name} · reach the rings · limit ${t.limit}s`);
+  const el = document.createElement('div');
+  el.id = 'trial';
+  document.body.appendChild(el);
+}
+function updateTrial() {
+  if (!trial) {
+    document.getElementById('beacon').classList.add('hidden');
+    document.getElementById('beaconLbl').classList.add('hidden');
+    return;
+  }
+  const el = document.getElementById('trial');
+  const secs = ((performance.now() - trial.t0) / 1000);
+  if (secs > trial.t.limit) {
+    el.textContent = `FAILED · ${secs.toFixed(1)}s over ${trial.t.limit}s · press track to retry`;
+    for (const m of trial.meshes) scene.remove(m);
+    prog.active = null;
+    trial = null;
+    setTimeout(() => el.remove(), 4000);
+    return;
+  }
+  el.textContent = `${trial.t.name} · ${trial.i}/${trial.t.cps.length} · ${secs.toFixed(1)}s`;
+  const cp = trial.t.cps[trial.i];
+  const r = trial.meshes[trial.i];
+  pointBeacon(r.position, `CHECKPOINT ${trial.i + 1}`);
+  if (player.pos.distanceTo(r.position) < 4) {
+    scene.remove(r);
+    trial.i++;
+    blip('rare');
+    if (trial.i >= trial.t.cps.length) {
+      el.textContent = `FINISHED · ${secs.toFixed(1)}s`;
+      if (secs <= trial.t.limit) completeMission(missionById(trial.id));
+      setTimeout(() => el.remove(), 3500);
+      prog.active = null;
+      trial = null;
+    }
+  }
+}
+
+function pointBeacon(pos, label) {
+  const v = pos.clone().project(camera);
+  const on = v.z < 1 && Math.abs(v.x) < 1.4 && Math.abs(v.y) < 1.4;
+  const b = document.getElementById('beacon');
+  const l = document.getElementById('beaconLbl');
+  b.classList.toggle('hidden', !on);
+  l.classList.toggle('hidden', !on);
+  if (!on) return;
+  b.style.left = `${(v.x * 0.5 + 0.5) * innerWidth}px`;
+  b.style.top = `${(-v.y * 0.5 + 0.5) * innerHeight}px`;
+  l.style.left = b.style.left;
+  l.style.top = `${(-v.y * 0.5 + 0.5) * innerHeight + 22}px`;
+  l.textContent = label;
+}
+
+function objectiveFor(mission) {
+  if (!mission) return null;
+  if (mission.type === 'type') {
+    const target = items.filter((i) => !i.userData.taken && mission.types.includes(i.userData.typeId))
+      .sort((a, b) => a.position.distanceTo(player.pos) - b.position.distanceTo(player.pos))[0];
+    return target ? { pos: target.position, label: target.userData.name } : null;
+  }
+  if (mission.type === 'vault') return { pos: new THREE.Vector3(D('tunnels').x + 6, 0, D('tunnels').z - 8), label: 'THE VAULT' };
+  if (mission.type === 'lever') return { pos: new THREE.Vector3(D('tunnels').x - 34, 0, D('tunnels').z - 20), label: 'LEVERS' };
+  if (mission.type === 'districts') return { pos: new THREE.Vector3(D('creator').x, 0, D('creator').z), label: 'CREATOR ROW' };
+  if (mission.type === 'build' || mission.type === 'variety') return { pos: new THREE.Vector3(D('estates').x, 0, D('estates').z), label: 'YOUR LOT' };
+  return null;
+}
+
+document.getElementById('btnJournal').onclick = () => {
+  document.getElementById('pause').classList.add('hidden');
+  document.getElementById('journal').classList.remove('hidden');
+  syncJournal();
+};
+document.getElementById('closeJournal').onclick = () => {
+  document.getElementById('journal').classList.add('hidden');
+  state.playing = true;
+};
+const ACHIEVEMENT_COUNT = 10;
+
+/* ============================ BOOK + MAP ============================ */
+function openBook() {
+  document.getElementById('pause').classList.add('hidden');
+  document.getElementById('bookPanel').classList.remove('hidden');
+  const grid = document.getElementById('bookGrid');
+  grid.innerHTML = '';
+  for (const t of TYPES) {
+    const total = items.filter((i) => i.userData.typeId === t.id).length;
+    const got = huntProgress.book[t.id] || 0;
+    const el = document.createElement('div');
+    el.className = 'bk';
+    el.style.borderColor = got >= total && total ? RARITY[t.rarity].color : '';
+    el.innerHTML = `<b style="color:${RARITY[t.rarity].color}">${RARITY[t.rarity].label}</b>${t.name}<span>${got} / ${total}${got >= total && total ? ' · COMPLETE' : ''}</span><span style="display:block;opacity:.6">${got ? t.hint : '???'}</span>`;
+    grid.appendChild(el);
+  }
+  const c = document.getElementById('chalLine');
+  c.textContent = `daily · ${challenges.daily.text} (${challenges.daily.got}/${challenges.daily.need}) +${challenges.daily.reward} · weekly · ${challenges.weekly.text} (${challenges.weekly.got}/${challenges.weekly.need}) +${challenges.weekly.reward}`;
+  drawMap();
+}
+function drawMap() {
+  const cv = document.getElementById('huntMap');
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  ctx.fillStyle = '#07090b'; ctx.fillRect(0, 0, W, H);
+  const toPx = (x, z) => [(x / (HALF * 2) + 0.5) * W, (z / (HALF * 2) + 0.5) * H];
+  for (const d of DISTRICTS) {
+    const [px, py] = toPx(d.x, d.z);
+    ctx.strokeStyle = d.accent + '55';
+    ctx.beginPath(); ctx.arc(px, py, (d.r / (HALF * 2)) * W, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = d.accent; ctx.font = '8px ui-monospace,monospace'; ctx.textAlign = 'center';
+    ctx.fillText(d.name.toUpperCase(), px, py + 3);
+  }
+  for (const it of items) {
+    const [px, py] = toPx(it.position.x, it.position.z);
+    if (it.userData.taken) {
+      ctx.fillStyle = '#2a3530'; ctx.fillRect(px - 1.5, py - 1.5, 3, 3);
+    } else {
+      ctx.fillStyle = RARITY[it.userData.rarity].color;
+      ctx.globalAlpha = 0.9; ctx.fillRect(px - 2, py - 2, 4, 4); ctx.globalAlpha = 1;
+    }
+  }
+  const [px, py] = toPx(player.pos.x, player.pos.z);
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(px, py - 4); ctx.lineTo(px + 3, py + 3); ctx.lineTo(px - 3, py + 3); ctx.closePath(); ctx.stroke();
+  document.getElementById('bookNote').textContent = `${huntProgress.found.length} found · dim squares are taken, lit squares are still out there`;
+}
+document.getElementById('btnBook').onclick = openBook;
+document.getElementById('closeBook').onclick = () => {
+  document.getElementById('bookPanel').classList.add('hidden');
+  state.playing = true;
+};
+
+/* ============================ MISSIONS ============================ */
+const STEPS = [
+  { key: 'hq', text: 'find the HQ (north)', done: () => player.pos.distanceTo(new THREE.Vector3(HQ.x, 0, HQ.z)) < 14 },
+  { key: 'find', text: 'collect 5 eggs', done: () => huntProgress.book.egg >= 5 },
+  { key: 'deliver', text: 'bring 3 seeds to the HQ', done: () => state.missions.deliver === 'done' },
+  { key: 'drive', text: 'drive a ride 200m', done: () => (state.missions.driven || 0) > 200 },
+  { key: 'build', text: 'place 6 blocks', done: () => state.blocks.length >= 6 },
+  { key: 'tour', text: 'visit all six districts', done: () => Object.keys(state.missions.visited || {}).length >= 6 },
+];
+function checkMissions() {
+  const step = STEPS.find((s) => !state.missions[s.key]);
+  if (!step) return;
+  if (step.done()) {
+    state.missions[step.key] = true;
+    state.buds += 40;
+    toast(`mission done: ${step.text} · +40 buds`);
+    syncHud(); save();
+  }
+}
+function syncHud() {
+  document.getElementById('buds').textContent = state.buds;
+  document.getElementById('finds').textContent = huntProgress.found.length;
+  const step = STEPS.find((s) => !state.missions[s.key]);
+  const idx = step ? STEPS.indexOf(step) + 1 : STEPS.length;
+  document.getElementById('missionStep').textContent = `${idx}/${STEPS.length}`;
+  document.getElementById('missionText').textContent = step ? step.text : 'all missions cleared';
+}
+
+/* ============================ SAVE ============================ */
+let saveTimer = null;
+function payload() {
+  return {
+    id: state.id, name: state.name, x: player.pos.x, y: player.pos.y, z: player.pos.z,
+    buds: state.buds, prog, cosmetics: state.cosmetics, garage: state.garage || [], book: huntProgress.book, challenges, lots: state.lots, collected: state.collected,
+    inventory: state.inventory, missions: state.missions, blocks: state.blocks,
+  };
+}
+function save() {
+  localStorage.setItem('sz-save', JSON.stringify(payload()));
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    fetch('/api/save', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload()) }).catch(() => {});
+  }, 900);
+}
+
+/* ============================ GHOSTS ============================ */
+const ghosts = new Map();
+async function pollPlayers() {
+  try {
+    const rows = await fetch('/api/players').then((r) => r.json());
+    for (const r of rows) {
+      if (r.name === state.name) continue;
+      let g = ghosts.get(r.name);
+      if (!g) {
+        g = new THREE.Group();
+        const b = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.6, 3, 8), new THREE.MeshStandardMaterial({ color: r.cosmetics?.color || '#7fd7ff', transparent: true, opacity: 0.55 }));
+        b.position.y = 1; g.add(b);
+        const tag = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.34), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.35 }));
+        tag.position.y = 2.1; g.add(tag);
+        g.userData.tag = r.name;
+        scene.add(g);
+        ghosts.set(r.name, g);
+      }
+      g.position.set(r.x, r.y, r.z);
+    }
+  } catch {}
+}
+
+/* ============================ LOOP ============================ */
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+
+  if (state.playing) {
+    updatePlayer(dt);
+    if (state.buildMode) refreshGhost();
+    const dd = districtAt(player.pos.x, player.pos.z);
+    if (dd && !inside) {
+      state.missions.visited = state.missions.visited || {};
+      if (!state.missions.visited[dd.id]) { state.missions.visited[dd.id] = 1; bumpMissions('districts', dd.id); checkAch(); }
+    }
+    if (state.inCar) {
+      const add = Math.abs(state.inCar.speed) * dt * 3.6;
+      state.missions.driven = (state.missions.driven || 0) + add;
+      prog.stats.driven += add;
+      bumpMissions('dist', add);
+    } else prog.stats.dist += Math.hypot(player.vel.x, player.vel.z) * dt;
+    checkMissions();
+    updateTrial();
+    if (!trial && prog.active) {
+      const obj = objectiveFor(missionById(prog.active));
+      if (obj) pointBeacon(obj.pos, obj.label);
+    }
+  }
+
+  for (const it of items) {
+    if (it.userData.taken) {
+      if (it.userData.pop !== undefined && it.userData.pop < 1) {
+        it.userData.pop += dt * 3;
+        it.scale.setScalar(1 + it.userData.pop * 1.4);
+        it.rotation.y += dt * 9;
+        if (it.userData.pop >= 1) scene.remove(it);
+      }
+      continue;
+    }
+    it.rotation.y += dt * 1.6;
+    it.position.y = it.userData.base + Math.sin(performance.now() * 0.0022 + it.position.x) * 0.16;
+  }
+  for (const g of peers.values()) {
+    g.position.lerp(g.userData.target, clamp(dt * 6, 0, 1));
+    const me = state.friends.includes(g.userData.name);
+    g.children[0].material.emissive?.set(me ? '#e8b53c' : '#000000');
+  }
+
+  // time of day
+  skyState.t = (skyState.t + dt / 480) % 1;
+  paintSky();
+  clockEl.textContent = (() => {
+    const mins = Math.floor(skyState.t * 1440);
+    const h = String(Math.floor(mins / 60)).padStart(2, '0');
+    const m = String(mins % 60).padStart(2, '0');
+    return `${h}:${m}`;
+  })();
+
+  // weather
+  if (skyState.rain > 0.01) {
+    const rp = rain.geometry.attributes.position;
+    for (let i = 0; i < rp.count; i++) {
+      let y = rp.getY(i) - dt * 55;
+      if (y < 0) y = 40;
+      rp.setY(i, y);
+      rp.setX(i, rp.getX(i) + dt * 6);
+    }
+    rp.needsUpdate = true;
+    rain.position.set(camera.position.x, camera.position.y - 8, camera.position.z);
+  }
+  rain.visible = skyState.rain > 0.01;
+  rain.material.opacity = 0.2 + skyState.rain * 0.55;
+
+  // sway vegetation
+  const t = performance.now() * 0.0009;
+  for (let i = 0; i < trees.length; i++) {
+    const tr = trees[i];
+    tr.rotation.z = Math.sin(t + i) * 0.03 * skyState.wind;
+  }
+
+  // resource nodes respawn
+  for (const n of nodes) {
+    if (n.userData.cool > 0) {
+      n.userData.cool -= dt;
+      if (n.userData.cool <= 0) n.visible = true;
+    }
+  }
+
+  // chunk culling
+  for (const [key, grp] of world.chunks) {
+    const [cx, cz] = key.split(',').map(Number);
+    const dist = Math.hypot(cx * CELLS + CELLS / 2 - camera.position.x, cz * CELLS + CELLS / 2 - camera.position.z);
+    grp.visible = dist < 210;
+  }
+
+  if (window.__smoke) {
+    const arr = window.__smoke.geometry.attributes.position;
+    for (let i = 0; i < arr.count; i++) {
+      let y = arr.getY(i) + dt * 0.45;
+      if (y > 11) y = 0.4;
+      arr.setY(i, y);
+      arr.setX(i, arr.getX(i) + Math.sin(performance.now() * 0.0003 + i) * dt * 0.22);
+    }
+    arr.needsUpdate = true;
+  }
+  sky.position.set(camera.position.x, 0, camera.position.z);
+  renderer.render(scene, camera);
+}
+animate();
+
+/* ============================ MENU ============================ */
+const COLORS = ['#39ff9b', '#a06bff', '#e8b53c', '#f4f7f2'];
+const HATS = [['cap', '⌐'], ['beanie', '▽'], ['crown', '♛'], ['none', '·']];
+const colorBox = document.getElementById('colors');
+for (const c of COLORS) {
+  const b = document.createElement('div');
+  b.className = 'swatch'; b.style.background = c;
+  b.onclick = () => { state.cosmetics.hoodie = c; applyCosmetics(); [...colorBox.children].forEach((x) => x.classList.remove('on')); b.classList.add('on'); };
+  colorBox.appendChild(b);
+}
+colorBox.firstChild.classList.add('on');
+const hatBox = document.getElementById('hats');
+for (const [h, glyph] of HATS) {
+  const b = document.createElement('div');
+  b.className = 'hat'; b.textContent = glyph;
+  b.onclick = () => {
+    state.cosmetics.hat = h === 'none' ? '' : h;
+    applyCosmetics();
+    [...hatBox.children].forEach((x) => x.classList.remove('on')); b.classList.add('on');
+  };
+  hatBox.appendChild(b);
+}
+hatBox.firstChild.classList.add('on');
+
+async function boot() {
+  const local = localStorage.getItem('sz-save');
+  if (local) {
+    try { if (JSON.parse(local).id === state.id) document.getElementById('saveNote').textContent = 'local progress found'; } catch {}
+  }
+  const remote = await fetch(`/api/load/${state.id}`).then((r) => r.json()).catch(() => ({}));
+  if (remote?.found) document.getElementById('saveNote').textContent = `welcome back ${remote.name || ''} · ${remote.collected?.length || 0} found`;
+}
+boot();
+
+function applySave(data) {
+  if (!data) return;
+  player.pos.set(data.x ?? 0, data.y ?? 0, data.z ?? 18);
+  rig.position.copy(player.pos);
+  state.buds = data.buds || 0;
+  state.collected = data.collected || [];
+  state.inventory = data.inventory || {};
+  state.missions = data.missions || {};
+  state.cosmetics = { ...state.cosmetics, ...(data.cosmetics || {}) };
+  state.garage = data.garage || [];
+  Object.assign(huntProgress.book, data.book || {});
+  if (data.prog) Object.assign(prog, data.prog), prog.stats = { byRarity: {}, ...(data.prog.stats || {}) };
+  huntProgress.found = (data.collected || []).map((id) => {
+    const e = items.find((i) => i.userData.id === id);
+    return e ? { id, typeId: e.userData.typeId, rarity: e.userData.rarity, x: +e.position.x.toFixed(1), z: +e.position.z.toFixed(1), d: e.userData.district, ts: Date.now() } : { id };
+  });
+  if (data.challenges) Object.assign(challenges.daily, data.challenges.daily || {}), Object.assign(challenges.weekly, data.challenges.weekly || {});
+  applyCosmetics();
+  bodyMat.color.set(state.cosmetics.color || '#39ff9b');
+  for (const it of items) if (state.collected.includes(it.userData.id)) { it.userData.taken = true; scene.remove(it); }
+  for (const b of data.blocks || []) {
+    let m;
+    if (b.m === 'lamp') {
+      m = new THREE.Group();
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.3, 6), buildMat.wood); post.position.y = 0.65; m.add(post);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), buildMat.lamp); bulb.position.y = 1.35; m.add(bulb);
+    } else if (b.m === 'planter') {
+      m = new THREE.Group();
+      const tub = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.5, 1.2), buildMat.wood); tub.position.y = 0.25; m.add(tub);
+    } else {
+      m = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), buildMat[b.m] || buildMat.wood);
+    }
+    m.position.set(b.x, b.y, b.z); m.castShadow = true; scene.add(m);
+    if (b.solid !== 0) addBox(m, 2, 2, 2);
+    state.blocks.push(b);
+  }
+  syncHud(); renderInv();
+}
+
+const LOAD_TIPS = ['waking the underground…', 'warming the neon…', 'counting 40 hidden finds…', 'the goat is watching…'];
+document.getElementById('play').onclick = async () => {
+  const load = document.getElementById('loading');
+  load.classList.remove('hidden');
+  document.getElementById('loadTip').textContent = LOAD_TIPS[Math.floor(Math.random() * LOAD_TIPS.length)];
+  const name = document.getElementById('name').value.trim();
+  state.name = name || 'anon' + Math.floor(Math.random() * 900 + 100);
+  const remote = await fetch(`/api/load/${state.id}`).then((r) => r.json()).catch(() => ({}));
+  if (remote?.found) applySave(remote);
+  const local = localStorage.getItem('sz-save');
+  if (local) { try { const p = JSON.parse(local); if (p.id === state.id && (!remote?.found || (p.collected?.length || 0) > (remote.collected?.length || 0))) applySave(p); } catch {} }
+  document.getElementById('menu').classList.add('hidden');
+  document.getElementById('hud').classList.remove('hidden');
+  if (isTouch || matchMedia('(pointer: coarse)').matches || innerWidth < 820) document.getElementById('mobile').classList.remove('hidden');
+  state.playing = true;
+  applyCosmetics();
+  camYaw = player.yaw + Math.PI;
+  syncHud(); syncJournal(); connectWS();
+  pollPlayers();
+  setInterval(pollPlayers, 8000);
+  setTimeout(() => load.classList.add('hidden'), 1100);
+  setInterval(save, 20000);
+};
+
+document.getElementById('btnWeather').onclick = () => {
+  skyState.rain = skyState.rain > 0.01 ? 0 : 0.8;
+  toast(skyState.rain ? 'rain rolling in' : 'clearing up');
+  scene.fog.far = skyState.rain ? 150 : 280;
+};
+document.getElementById('btnBuild').onclick = toggleBuild;
+document.getElementById('btnCraft').onclick = openCraft;
+document.getElementById('closeCraft').onclick = () => document.getElementById('craftPanel').classList.add('hidden');
+document.getElementById('btnMenu').onclick = pause;
+document.getElementById('resume').onclick = () => { document.getElementById('pause').classList.add('hidden'); state.playing = true; };
+document.getElementById('saveNow').onclick = () => { save(); document.getElementById('pauseNote').textContent = 'saved'; };
+document.getElementById('toMenu').onclick = () => location.reload();
+function pause() {
+  state.playing = false;
+  document.getElementById('pause').classList.remove('hidden');
+}
+addEventListener('beforeunload', save);
+
+// debug handles for QA
+window.__sz = state;
+window.__szp = player;
+window.__items = items;
+window.__vehicles = vehicles;
+window.__getInside = () => inside;
+window.__hunt = hunt;
+window.__hp = huntProgress;
+window.__move = move;
+window.__collect = (m) => collect(m);
+window.__prog = prog;
+window.__community = () => community;
+window.__startTrial = (id) => startTrial(id);
+window.__trial = () => trial;
+window.__updTrial = () => { try { updateTrial(); return document.getElementById('trial').textContent; } catch (e) { return 'ERR ' + e.message; } };
+window.__bump = (k, v) => bumpMissions(k, v);
+window.__ch = challenges;
