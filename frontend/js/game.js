@@ -471,10 +471,10 @@ billboard(0, 34, 0, ['TRAYS TREES', 'FOUNDER', 'KICK.COM/TRAYSTREES50'], '#e8b53
   asphalt.receiveShadow = true;
   scene.add(asphalt);
   const paint = new THREE.MeshBasicMaterial({ color: '#f4f7ee', transparent: true, opacity: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-  for (let i = 0; i < 9; i++) {
-    const stripe = new THREE.Mesh(new THREE.PlaneGeometry(13.6, 0.62), paint);
+  for (let i = 0; i < 6; i++) {
+    const stripe = new THREE.Mesh(new THREE.PlaneGeometry(13.2, 0.5), paint);
     stripe.rotation.x = -Math.PI / 2;
-    stripe.position.set(0, 0.07, 27.5 + i * 0.95);
+    stripe.position.set(0, 0.07, 27 + i * 1.45);
     scene.add(stripe);
   }
 
@@ -1576,7 +1576,7 @@ spawnNodes('crystal', 10, D('tunnels').x, D('tunnels').z, D('tunnels').r - 14);
 /* ============================ PROPERTY ============================ */
 function registerLots() {
   const e = D('estates');
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 6; i++) {
     const x = e.x - 45 + i * 18, z = e.z - 12;
     world.lots.push({ id: i + 1, x, z, owner: state.lots?.[i] ? state.name : null, price: 250 + i * 50 });
   }
