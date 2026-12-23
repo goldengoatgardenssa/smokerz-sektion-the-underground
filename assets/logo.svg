@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 320" fill="none">
+  <defs>
+    <linearGradient id="paint" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f7faf5"/><stop offset=".5" stop-color="#ffffff"/><stop offset="1" stop-color="#c9ffe4"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe9a8"/><stop offset=".55" stop-color="#e8b53c"/><stop offset="1" stop-color="#7f5b10"/>
+    </linearGradient>
+    <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" result="n"/>
+      <feColorMatrix in="n" type="saturate" values="0"/><feComponentTransfer><feFuncA type="linear" slope=".22"/></feComponentTransfer></filter>
+  </defs>
+
+  <!-- goat head, side profile -->
+  <!-- goat head silhouette -->
+  <g transform="translate(352 74) scale(1.45)">
+    <path d="M-6 22c-6 12-14 20-24 24 8 6 16 4 22-2 4 10 12 14 20 12l-2-16 12-6 6 12 10-4-4-14 8-8-10-16c-2-9 2-18 10-24-12 2-20 10-22 20-16-2-28 6-32 18z" fill="url(#gold)"/>
+    <path d="M-2 2c-14-14-30-16-40-6" fill="none" stroke="#08090a" stroke-width="3" opacity=".35"/>
+    <circle cx="12" cy="6" r="3.6" fill="#08090a"/>
+    <circle cx="13" cy="5" r="1.2" fill="#39ff9b"/>
+    <path d="M28 10 36 8" stroke="#08090a" stroke-width="2.4" stroke-linecap="round" opacity=".55"/>
+    <path d="M32 14c2 8-2 14-8 16" fill="none" stroke="#08090a" stroke-width="2.2" opacity=".4"/>
+  </g>
+
+  <g font-family="ui-sans-serif,system-ui,sans-serif" font-weight="900" text-anchor="middle" fill="url(#paint)">
+    <text x="360" y="152" font-size="98" letter-spacing="-2">SMOKERZ</text>
+    <text x="360" y="236" font-size="80" letter-spacing="2">SEKTION</text>
+  </g>
+  <g stroke="#e8b53c" stroke-width="2.5"><path d="M196 250h120"/><path d="M404 250h120"/></g>
+  <text x="360" y="257" text-anchor="middle" font-family="ui-monospace,monospace" font-size="15"
+        letter-spacing="6" fill="#ffe9a8">THE UNDERGROUND</text>
+  <rect width="720" height="320" filter="url(#grain)" opacity=".55" style="mix-blend-mode:overlay"/>
+</svg>

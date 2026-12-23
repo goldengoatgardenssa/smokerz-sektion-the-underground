@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node server.js"
+    "build": "node scripts/build.mjs",
+    "start": "node backend/server.js",
+    "test": "node tests/smoke.mjs"
   },
   "dependencies": {
     "express": "^4.19.2",

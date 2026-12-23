@@ -1,0 +1,23 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.smokerz.underground'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.smokerz.underground'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+        // point this at the deployed game; overridden per flavour below
+        buildConfigField 'String', 'GAME_URL', '"https://dat-flight-advances-travelers.trycloudflare.com/"'
+    }
+
+    buildTypes {
+        release { minifyEnabled false }
+    }
+    buildFeatures { buildConfig true }
+}
+
+dependencies { implementation 'androidx.appcompat:appcompat:1.7.0' }

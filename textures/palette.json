@@ -1,0 +1,6 @@
+{
+  "note": "Brand palette the canvas-generated textures and materials pull from.",
+  "brand": { "black": "#050607", "coal": "#0a0d0f", "ink": "#f2f6f1", "neon": "#39ff9b", "grape": "#a06bff", "gold": "#e8b53c", "goldLight": "#ffe9a8" },
+  "rarity": { "common": "#9fb3a6", "uncommon": "#7dff8f", "rare": "#7fd7ff", "epic": "#a06bff", "legendary": "#e8b53c", "mythic": "#ff5ea8" },
+  "world": { "grass": "#3d7a44", "asphalt": "#333a41", "concrete": "#6d7883", "water": "#1e5f7a", "cave": "#3c3a44" }
+}

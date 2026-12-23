@@ -1,0 +1,8 @@
+{
+  "note": "Third-person rig animation constants (frontend/js/game.js consumes these values inline).",
+  "walkCadence": 0.014,
+  "sprintCadence": 0.026,
+  "limbSwing": { "walk": 0.7, "sprint": 1.05, "armFactor": 0.7 },
+  "bob": { "walk": 0.0, "crouch": 0.28, "landDip": 0.08 },
+  "camera": { "fovDesktop": 62, "fovMobile": 76, "distance": { "first": 0.001, "close": 4.6, "default": 6.4, "far": 9.4 } }
+}

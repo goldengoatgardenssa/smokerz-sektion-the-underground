@@ -9,10 +9,11 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dir = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(__dir, '..');
 const PORT = Number(process.env.PORT || 3400);
-mkdirSync(join(__dir, 'data'), { recursive: true });
+mkdirSync(join(ROOT, 'data'), { recursive: true });
 
-const db = new DatabaseSync(join(__dir, 'data', 'world.db'));
+const db = new DatabaseSync(join(ROOT, 'data', 'world.db'));
 db.exec(`
 PRAGMA journal_mode=WAL;
 CREATE TABLE IF NOT EXISTS players (
@@ -40,8 +41,8 @@ CREATE TABLE IF NOT EXISTS announcements (id INTEGER PRIMARY KEY AUTOINCREMENT, 
 
 const app = express();
 app.use(express.json({ limit: '512kb' }));
-app.use(express.static(join(__dir, 'public')));
-app.use('/vendor/three', express.static(join(__dir, 'node_modules', 'three', 'build')));
+app.use(express.static(join(ROOT, 'public')));
+app.use('/vendor/three', express.static(join(ROOT, 'node_modules', 'three', 'build')));
 
 for (const sql of [
   'ALTER TABLE creators ADD COLUMN image TEXT',
@@ -133,8 +134,8 @@ app.post('/api/admin/logout', (req, res) => {
 });
 
 // uploads
-mkdirSync(join(__dir, 'data', 'uploads'), { recursive: true });
-app.use('/uploads', express.static(join(__dir, 'data', 'uploads')));
+mkdirSync(join(ROOT, 'data', 'uploads'), { recursive: true });
+app.use('/uploads', express.static(join(ROOT, 'data', 'uploads')));
 app.post('/api/admin/upload', (req, res) => {
   if (!adminOk(req)) return res.status(401).json({ error: 'admin only' });
   const m = /^data:image\/(png|jpe?g|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.data || ''));
@@ -142,7 +143,7 @@ app.post('/api/admin/upload', (req, res) => {
   const buf = Buffer.from(m[2], 'base64');
   if (buf.length > 1_500_000) return res.status(400).json({ error: 'too big (1.5mb max)' });
   const name = `${Date.now().toString(36)}-${randomBytes(4).toString('hex')}.${m[1] === 'jpg' ? 'jpg' : m[1]}`;
-  writeFileSync(join(__dir, 'data', 'uploads', name), buf);
+  writeFileSync(join(ROOT, 'data', 'uploads', name), buf);
   res.json({ ok: true, url: `/uploads/${name}` });
 });
 

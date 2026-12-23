@@ -3,6 +3,7 @@ import { createWorld, DISTRICTS, CREW, HALF, CELL, heightAt, onRoad, districtAt,
 import { createHunt, makeChallenges, TYPES, RARITY } from './hunt.js';
 import { blank as blankProg, addXp, checkAchievements, MISSIONS, missionById, xpFor, MAX_LEVEL } from './progression.js';
 import { loadCommunity, buildCommunity, OFFICIAL } from './community.js';
+import { blip } from '/audio/sfx.js';
 const D = (id) => DISTRICTS.find((d) => d.id === id);
 
 /* ============================ SETUP ============================ */
@@ -147,33 +148,7 @@ const hunt = createHunt({
 const items = hunt.entries;
 const challenges = makeChallenges(localStorage.getItem('sz-id') || 'anon');
 
-/* ---------- audio ---------- */
-let actx = null;
-function blip(rarity) {
-  try {
-    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-    const t = actx.currentTime;
-    const osc = actx.createOscillator();
-    const gain = actx.createGain();
-    const base = { common: 520, uncommon: 620, rare: 720, epic: 840, legendary: 980, mythic: 1180 }[rarity] || 520;
-    osc.type = rarity === 'mythic' || rarity === 'legendary' ? 'triangle' : 'sine';
-    osc.frequency.setValueAtTime(base, t);
-    osc.frequency.exponentialRampToValueAtTime(base * 1.9, t + 0.16);
-    gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(0.22, t + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
-    osc.connect(gain).connect(actx.destination);
-    osc.start(t); osc.stop(t + 0.36);
-    if (rarity === 'legendary' || rarity === 'mythic') {
-      const o2 = actx.createOscillator(), g2 = actx.createGain();
-      o2.type = 'sine'; o2.frequency.setValueAtTime(base * 1.5, t + 0.08);
-      g2.gain.setValueAtTime(0.0001, t + 0.08);
-      g2.gain.exponentialRampToValueAtTime(0.14, t + 0.1);
-      g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
-      o2.connect(g2).connect(actx.destination); o2.start(t + 0.08); o2.stop(t + 0.55);
-    }
-  } catch {}
-}
+/* ---------- audio (see /audio/sfx.js) ---------- */
 
 /* ---------- book + map state ---------- */
 const huntProgress = { book: {}, found: [], completed: {} };
