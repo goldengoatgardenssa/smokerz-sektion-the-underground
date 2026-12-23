@@ -364,3 +364,7 @@ input,#name{min-height:48px}
   #streamList{display:grid;grid-template-columns:1fr 1fr;gap:6px;border-left:0;border-top:1px solid var(--line);padding:8px}
   .streamRow{min-width:0;border:1px solid #14191d;border-radius:8px;flex-direction:column;align-items:flex-start;gap:2px}
 }
+
+.streamMain{box-sizing:border-box}
+#streamFrame{display:block;max-width:100%}
+@media (max-width:720px){#streamFrame{aspect-ratio:16/10}}
