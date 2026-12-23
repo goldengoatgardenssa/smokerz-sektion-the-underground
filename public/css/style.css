@@ -298,3 +298,5 @@ body{padding-bottom:env(safe-area-inset-bottom)}
   #emotes{grid-template-columns:repeat(4,34px);bottom:auto;top:150px}
   #emotes button{width:34px;height:34px;font-size:13px}
 }
+
+@media (max-width:640px){#emotes{top:auto;bottom:330px;left:12px;grid-template-columns:repeat(2,34px)}}

@@ -2576,6 +2576,7 @@ function animate() {
     g.position.y = heightAt(g.position.x, g.position.z);
   }
 
+  watchFps(dt);
   updateDust(dt);
   if (state.playing && miniatureTick++ % 3 === 0) drawMini();
   if (state.playing && !inside) {
@@ -2785,10 +2786,48 @@ function applyQuality() {
   q.value = settings.quality;
   snd.checked = settings.sound;
   sens.oninput = () => { settings.sens = Number(sens.value); localStorage.setItem('sz-sens', settings.sens); };
-  q.onchange = () => { settings.quality = q.value; localStorage.setItem('sz-q', settings.quality); applyQuality(); };
+  q.onchange = () => { settings.quality = q.value; localStorage.setItem('sz-q', settings.quality); applyQuality();
+
+// auto-degrade once if the machine is struggling, never auto-upgrade
+let fpsSamples = 0, fpsTime = 0, qualityLocked = false;
+function watchFps(dt) {
+  if (qualityLocked || settings.quality === 'low') return;
+  fpsSamples++;
+  fpsTime += dt;
+  if (fpsTime < 4) return;
+  const fps = fpsSamples / fpsTime;
+  fpsSamples = 0; fpsTime = 0;
+  if (fps < 32) {
+    settings.quality = 'low';
+    localStorage.setItem('sz-q', 'low');
+    document.getElementById('setQuality').value = 'low';
+    applyQuality();
+    qualityLocked = true;
+    toast('quality lowered for smooth play');
+  }
+} };
   snd.onchange = () => { settings.sound = snd.checked; localStorage.setItem('sz-snd', settings.sound ? '1' : '0'); ambient(settings.sound); };
 }
 applyQuality();
+
+// auto-degrade once if the machine is struggling, never auto-upgrade
+let fpsSamples = 0, fpsTime = 0, qualityLocked = false;
+function watchFps(dt) {
+  if (qualityLocked || settings.quality === 'low') return;
+  fpsSamples++;
+  fpsTime += dt;
+  if (fpsTime < 4) return;
+  const fps = fpsSamples / fpsTime;
+  fpsSamples = 0; fpsTime = 0;
+  if (fps < 32) {
+    settings.quality = 'low';
+    localStorage.setItem('sz-q', 'low');
+    document.getElementById('setQuality').value = 'low';
+    applyQuality();
+    qualityLocked = true;
+    toast('quality lowered for smooth play');
+  }
+}
 
 addEventListener('beforeunload', save);
 
