@@ -221,3 +221,10 @@ body{padding-bottom:env(safe-area-inset-bottom)}
   .btns button[data-act="crouch"],.btns button[data-act="cam"]{display:none}
   #chatLog{bottom:170px;max-width:70vw}
 }
+
+.landing-title{font-size:11px;letter-spacing:.34em;text-transform:uppercase;color:var(--dim);margin:2px 0 8px;font-weight:800}
+.share{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px}
+.share span{font-size:9px;letter-spacing:.24em;text-transform:uppercase;color:var(--dim)}
+.share button{font:inherit;font-size:10px;letter-spacing:.1em;text-transform:uppercase;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.share button:hover{border-color:var(--neon);color:var(--neon)}
+@media (max-width:640px){.share button{flex:1 1 42%;min-height:40px}}

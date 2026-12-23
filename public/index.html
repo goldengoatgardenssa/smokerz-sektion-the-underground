@@ -7,6 +7,7 @@
 <link rel="icon" href="assets/crest.svg">
 <link rel="stylesheet" href="css/style.css">
 <script>window.__errs=[];addEventListener('error',e=>__errs.push(String(e.message)+' @'+e.filename+':'+e.lineno));addEventListener('unhandledrejection',e=>__errs.push('rej:'+String(e.reason)));</script>
+  <script>window.__API = '';</script>
 </head>
 <body>
 <div id="app">
@@ -57,6 +58,7 @@
     <div class="cover-inner">
       <div class="lockup">
         <img class="logo" src="assets/logo.svg" alt="Smokerz Sektion">
+        <h1 class="landing-title">SMOKERZ SEKTION: THE UNDERGROUND</h1>
         <p class="tagline">ENTER THE SEKTION · BUILD YOUR WORLD<br>FIND YOUR LEGACY</p>
       </div>
       <div class="panel enter">
@@ -65,7 +67,7 @@
           <div class="swatches" id="colors"></div>
           <div class="hats" id="hats"></div>
         </div>
-        <button id="play" class="primary">ENTER THE UNDERGROUND</button>
+        <button id="play" class="primary">PLAY NOW</button>
         <p class="save" id="saveNote"></p>
         <div class="cta">
           <button id="ctaDiscord" class="primary">JOIN DISCORD</button>
@@ -73,10 +75,18 @@
           <button id="ctaPeople" class="ghost">MEET THE COMMUNITY</button>
           <button id="ctaStreamers" class="ghost">MEET THE STREAMERS</button>
         </div>
+        <div class="share">
+          <span>share</span>
+          <button data-share="discord" title="Share to Discord">Discord</button>
+          <button data-share="facebook" title="Share to Facebook">Facebook</button>
+          <button data-share="instagram" title="Share to Instagram">Instagram</button>
+          <button data-share="sms" title="Share by text">Text</button>
+          <button data-share="native" id="shareNative" class="hidden">More</button>
+        </div>
         <div class="links">
           <a href="https://discord.gg/TvJe6BV7ge" target="_blank" rel="noreferrer">Discord</a>
           <a href="https://kick.com/traystrees50" target="_blank" rel="noreferrer">Kick</a>
-          <a href="/api/leaderboard" target="_blank" rel="noreferrer">Leaderboard</a>
+          <a id="lbLink" href="/api/leaderboard" target="_blank" rel="noreferrer">Leaderboard</a>
         </div>
         <div class="crew">
           <span>crew</span><b>MoonbootMurphy</b><b>Wino87</b><b>Perpertium</b><b>LadyLotus</b>

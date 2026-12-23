@@ -1,3 +1,4 @@
+import { API } from './api.js';
 // Community layer: founder HQ, creator row from the database, directory + announcements data.
 import * as THREE from 'three';
 
@@ -21,8 +22,8 @@ function board(tex, w, h) {
 
 export async function loadCommunity() {
   const [creators, news] = await Promise.all([
-    fetch('/api/creators').then((r) => r.json()).catch(() => []),
-    fetch('/api/announcements').then((r) => r.json()).catch(() => []),
+    fetch(API('/api/creators')).then((r) => r.json()).catch(() => []),
+    fetch(API('/api/announcements')).then((r) => r.json()).catch(() => []),
   ]);
   return { creators, news };
 }

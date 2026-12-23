@@ -4,6 +4,7 @@ import { createHunt, makeChallenges, TYPES, RARITY } from './hunt.js';
 import { blank as blankProg, addXp, checkAchievements, MISSIONS, missionById, xpFor, MAX_LEVEL } from './progression.js';
 import { loadCommunity, buildCommunity, OFFICIAL } from './community.js';
 import { blip } from '/audio/sfx.js';
+import { API, WS_URL } from './api.js';
 const D = (id) => DISTRICTS.find((d) => d.id === id);
 
 /* ============================ SETUP ============================ */
@@ -604,8 +605,8 @@ loadCommunity().then(({ creators, news }) => {
   creatorsDB.forEach((c, i) => { if (i < 8) { try { community.placeCreator(c, i); } catch {} } });
   community.creatorPoints.forEach((p) => community.points.push({ x: p.x, z: p.z, label: p.label, kind: 'profile', creator: p.creator }));
 });
-fetch('/api/events').then((r) => r.json()).then((evs) => { newsDB.push(...evs.map((e) => ({ title: `EVENT · ${e.title}`, body: e.body || '' }))); }).catch(() => {});
-fetch('/api/hunt/custom').then((r) => r.json()).then((rows) => { for (const r of rows) { try { hunt.place(r.type, r.x, r.z, {}); } catch {} } }).catch(() => {});
+fetch(API('/api/events')).then((r) => r.json()).then((evs) => { newsDB.push(...evs.map((e) => ({ title: `EVENT · ${e.title}`, body: e.body || '' }))); }).catch(() => {});
+fetch(API('/api/hunt/custom')).then((r) => r.json()).then((rows) => { for (const r of rows) { try { hunt.place(r.type, r.x, r.z, {}); } catch {} } }).catch(() => {});
 setInterval(() => loadCommunity().then(({ creators, news }) => { creatorsDB = creators || []; newsDB = news || []; renderPeople(); }), 60000);
 for (const lot of world.lots) {
   const ring = new THREE.Mesh(new THREE.RingGeometry(9.4, 10, 32), new THREE.MeshBasicMaterial({ color: '#e8b53c', transparent: true, opacity: 0.22, side: THREE.DoubleSide }));
@@ -961,7 +962,7 @@ function collect(mesh) {
   checkAch();
   blip(mesh.userData.rarity);
   showFind(mesh);
-  fetch('/api/find', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ player: state.name, item: mesh.userData.typeId }) });
+  fetch(API('/api/find'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ player: state.name, item: mesh.userData.typeId }) });
   if (state.collected.length >= items.length) toast('EVERYTHING FOUND — you are the GOAT');
   syncHud(); save();
 }
@@ -1420,8 +1421,7 @@ function removePeer(id) {
 
 function connectWS() {
   try {
-    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    socket = new WebSocket(`${proto}://${location.host}/ws`);
+    socket = new WebSocket(WS_URL());
     socket.onopen = () => socket.send(JSON.stringify({ t: 'hi', id: state.id, name: state.name, color: state.cosmetics.hoodie, x: player.pos.x, z: player.pos.z }));
     socket.onmessage = (ev) => {
       let m;
@@ -1461,10 +1461,33 @@ chatInput.addEventListener('keydown', (e) => { if (e.code === 'Enter') e.stopPro
 async function toggleFriend(slug) {
   const on = !state.friends.includes(slug);
   state.friends = on ? [...state.friends, slug] : state.friends.filter((f) => f !== slug);
-  fetch('/api/friends', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ player: state.id, friend: slug, on }) }).catch(() => {});
+  fetch(API('/api/friends'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ player: state.id, friend: slug, on }) }).catch(() => {});
   save();
   toast(on ? 'friend added' : 'friend removed');
 }
+
+
+/* ============================ SHARE ============================ */
+const GAME_URL = () => location.href.split('#')[0];
+const SHARE_TEXT = 'SMOKERZ SEKTION: THE UNDERGROUND — enter the sektion, build your world, find your legacy.';
+
+async function copyLink() {
+  try { await navigator.clipboard.writeText(GAME_URL()); toast('link copied'); } catch { toast(GAME_URL()); }
+}
+document.querySelectorAll('[data-share]').forEach((b) => {
+  b.onclick = async () => {
+    const kind = b.dataset.share;
+    const url = encodeURIComponent(GAME_URL());
+    const text = encodeURIComponent(SHARE_TEXT);
+    if (kind === 'discord') { await copyLink(); window.open('https://discord.com/app', '_blank', 'noopener'); }
+    else if (kind === 'facebook') window.open(`https://www.facebook.com/sharer/sharer.php?u=${url}`, '_blank', 'noopener');
+    else if (kind === 'instagram') { await copyLink(); window.open('https://www.instagram.com/', '_blank', 'noopener'); }
+    else if (kind === 'sms') location.href = `sms:?&body=${text}%20${url}`;
+    else if (kind === 'native' && navigator.share) navigator.share({ title: 'Smokerz Sektion', text: SHARE_TEXT, url: GAME_URL() }).catch(() => {});
+  };
+});
+if (navigator.share) document.getElementById('shareNative')?.classList.remove('hidden');
+document.getElementById('lbLink')?.setAttribute('href', API('/api/leaderboard'));
 
 /* ============================ COMMUNITY ============================ */
 const openUrl = (u) => { if (u) window.open(u, '_blank', 'noopener'); else toast('no link set'); };
@@ -1758,7 +1781,7 @@ function save() {
   localStorage.setItem('sz-save', JSON.stringify(payload()));
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    fetch('/api/save', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload()) }).catch(() => {});
+    fetch(API('/api/save'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload()) }).catch(() => {});
   }, 900);
 }
 
@@ -1766,7 +1789,7 @@ function save() {
 const ghosts = new Map();
 async function pollPlayers() {
   try {
-    const rows = await fetch('/api/players').then((r) => r.json());
+    const rows = await fetch(API('/api/players')).then((r) => r.json());
     for (const r of rows) {
       if (r.name === state.name) continue;
       let g = ghosts.get(r.name);
@@ -1923,7 +1946,7 @@ async function boot() {
   if (local) {
     try { if (JSON.parse(local).id === state.id) document.getElementById('saveNote').textContent = 'local progress found'; } catch {}
   }
-  const remote = await fetch(`/api/load/${state.id}`).then((r) => r.json()).catch(() => ({}));
+  const remote = await fetch(API(`/api/load/${state.id}`)).then((r) => r.json()).catch(() => ({}));
   if (remote?.found) document.getElementById('saveNote').textContent = `welcome back ${remote.name || ''} · ${remote.collected?.length || 0} found`;
 }
 boot();
@@ -1974,7 +1997,7 @@ document.getElementById('play').onclick = async () => {
   document.getElementById('loadTip').textContent = LOAD_TIPS[Math.floor(Math.random() * LOAD_TIPS.length)];
   const name = document.getElementById('name').value.trim();
   state.name = name || 'anon' + Math.floor(Math.random() * 900 + 100);
-  const remote = await fetch(`/api/load/${state.id}`).then((r) => r.json()).catch(() => ({}));
+  const remote = await fetch(API(`/api/load/${state.id}`)).then((r) => r.json()).catch(() => ({}));
   if (remote?.found) applySave(remote);
   const local = localStorage.getItem('sz-save');
   if (local) { try { const p = JSON.parse(local); if (p.id === state.id && (!remote?.found || (p.collected?.length || 0) > (remote.collected?.length || 0))) applySave(p); } catch {} }
