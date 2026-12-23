@@ -1945,8 +1945,8 @@ function openCraft() {
   for (const rec of RECIPES) {
     const can = Object.entries(rec.cost).every(([k, v]) => (state.inventory[k] || 0) >= v);
     const el = document.createElement('div');
-    el.className = 'recipe';
-    el.innerHTML = `<span>${rec.name} <em style="opacity:.6">${Object.entries(rec.cost).map(([k, v]) => v + '×' + k).join(' + ')}</em></span>`;
+    el.className = 'recipe' + (can ? '' : ' short');
+    el.innerHTML = `<span>${rec.name} <em>${Object.entries(rec.cost).map(([k, v]) => `${Math.min(state.inventory[k] || 0, v)}/${v} ${k}`).join(' + ')}</em></span>`;
     const b = document.createElement('button');
     b.textContent = 'craft';
     b.className = can ? 'primary' : '';

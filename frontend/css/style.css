@@ -503,3 +503,8 @@ input,#name{min-height:48px}
 .boardrow{background:none;border:0;border-bottom:1px solid #141a1d;width:100%;text-align:left;padding:9px 4px;cursor:pointer}
 .boardrow:hover{background:#0e1417}
 .links button{min-height:34px}
+
+.recipe em{font-style:normal;opacity:.75;font-size:10px}
+.recipe.short em{color:#ff8f8f;opacity:1}
+.recipe.short button{opacity:.5}
+#pack{gap:6px;flex-wrap:wrap}
