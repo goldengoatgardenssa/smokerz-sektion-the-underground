@@ -3,7 +3,11 @@ import { readFileSync, writeFileSync } from 'node:fs';
 
 const base = (process.argv[2] || '').replace(/\/$/, '');
 if (!base) process.exit(0);
-const file = new URL('../public/index.html', import.meta.url).pathname;
-const html = readFileSync(file, 'utf8').replace("window.__API = ''", `window.__API = '${base}'`);
-writeFileSync(file, html);
+for (const page of ['index.html', 'leak.html']) {
+  const file = new URL('../public/' + page, import.meta.url).pathname;
+  let html;
+  try { html = readFileSync(file, 'utf8'); } catch { continue; }
+  html = html.replace("window.__API = ''", `window.__API = '${base}'`);
+  writeFileSync(file, html);
+}
 console.log('api base →', base);

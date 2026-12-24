@@ -4,6 +4,7 @@ import { WebSocketServer } from 'ws';
 import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { writeFileSync, existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import { initLeak } from './leak.js';
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -356,6 +357,39 @@ app.get('/api/leaderboard', (_req, res) => {
 });
 
 
+
+
+/* ---------------- leaked-code dashboard ---------------- */
+const leak = initLeak(ROOT);
+const leakU = (req) => String(req.query.u || req.body?.u || 'anon').slice(0, 40);
+
+app.get('/api/leak/feed', (req, res) => res.json(leak.feed(req.query, leakU(req))));
+app.get('/api/leak/stats', (_req, res) => res.json(leak.stats()));
+app.get('/api/leak/code/:platform/:code', (req, res) => {
+  const hit = leak.code(req.params.platform, String(req.params.code).toUpperCase());
+  if (!hit) return res.status(404).json({ found: false });
+  res.json(hit);
+});
+app.get('/api/leak/id/:id', (req, res) => res.json(leak.id(req.params.id) || { found: false }));
+app.get('/api/leak/claims', (req, res) => res.json(leak.claims(leakU(req))));
+app.post('/api/leak/claim', (req, res) => {
+  const state = leak.claim(leakU(req), Number(req.body?.id), String(req.body?.state || 'claimed'));
+  if (!state) return res.status(400).json({ ok: false });
+  res.json({ ok: true, state });
+});
+app.get('/api/leak/prefs', (req, res) => res.json(leak.prefs(leakU(req))));
+app.post('/api/leak/prefs', (req, res) => {
+  const u = leakU(req); const b = req.body || {};
+  const cur = leak.prefs(u);
+  db.prepare(`INSERT INTO leak_prefs (user, min_value, currency, density, theme, muted, alerts, quiet)
+    VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(user) DO UPDATE SET min_value=excluded.min_value, currency=excluded.currency,
+    density=excluded.density, theme=excluded.theme, muted=excluded.muted, alerts=excluded.alerts, quiet=excluded.quiet`)
+    .run(u, Number(b.min_value ?? cur.min_value), String(b.currency ?? cur.currency), String(b.density ?? cur.density),
+      String(b.theme ?? cur.theme), JSON.stringify(b.muted ?? cur.muted), JSON.stringify(b.alerts ?? cur.alerts), String(b.quiet ?? cur.quiet));
+  res.json({ ok: true });
+});
+app.get('/api/leak/ops', (_req, res) => res.json(leak.ops()));
+app.get(['/leak', '/code/:platform/:code'], (_req, res) => res.sendFile(join(ROOT, 'public', 'leak.html')));
 
 /* ---------------- story: THE SUPPLY RUN ---------------- */
 const STORY = [
