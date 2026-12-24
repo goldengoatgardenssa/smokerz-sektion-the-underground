@@ -211,14 +211,15 @@ async function openDetail(it) {
   let copied = false;
   cp.onclick = async () => {
     await navigator.clipboard.writeText(d.code.code).catch(() => {});
-    cp.textContent = copied ? 'copied ✓' : 'copied ✓'; copied = true;
+    cp.textContent = 'copied ✓';
+    setTimeout(() => { cp.textContent = 'copy code'; }, 1600);
   };
   const link = el('button', 'cp', 'copy link');
   link.onclick = async () => {
     await navigator.clipboard.writeText(location.pathname + '?u=' + u).catch(() => {});
     link.textContent = 'link copied ✓';
   };
-  const site = el('button', 'cp', 'open .' + d.code.tld);
+  const site = el('button', 'cp', 'open site');
   site.onclick = () => { const dom = d.code.platform + '.' + d.code.tld; location.href = 'https://' + dom; };
   acts.append(cp, link, site);
   card.append(acts);
@@ -228,7 +229,7 @@ async function openDetail(it) {
   const note = el('span', 'note mine');
   note.textContent = current ? 'you marked this ' + current : 'not marked yet';
   for (const s of ['claimed', 'exhausted', 'expired', 'skipped', 'clear']) {
-    const b = el('button', current === s ? 'on' : '', s);
+    const b = el('button', (current === s ? 'on ' : '') + 'st-' + s, s);
     b.onclick = () => claim(d.code.id, s, b);
     grid.append(b);
   }
