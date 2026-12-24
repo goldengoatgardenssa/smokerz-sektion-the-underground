@@ -68,8 +68,8 @@ export function createNPCs({ scene, heightAt, addFollower }) {
     else { pg.fillRect(12, 38, 40, 14); pg.fillStyle = '#f7f1e4'; for (let i = 0; i < 4; i++) pg.fillRect(16 + i * 10, 38, 3, 14); }
     pg.fillStyle = '#c42a2c'; pg.beginPath(); pg.ellipse(32, 52, 11, 4, 0, 0, Math.PI * 2); pg.fill();
     const ptex = new THREE.CanvasTexture(pc); ptex.colorSpace = THREE.SRGBColorSpace;
-    const paint = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.34), new THREE.MeshBasicMaterial({ map: ptex, transparent: true, toneMapped: false }));
-    paint.position.set(0, 1.66, 0.216); g.add(paint);
+    const paint = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.32), new THREE.MeshBasicMaterial({ map: ptex, transparent: true, toneMapped: false }));
+    paint.position.set(0, 1.66, 0.247); g.add(paint);
 
     const label = new THREE.Mesh(
       new THREE.PlaneGeometry(2.1, 0.52),
