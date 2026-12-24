@@ -549,6 +549,6 @@ button.primary:active{transform:translateY(1px) scale(.99)}
   .cover:before,.logo,#smokeOverlay i,.load-crest,.bar i{animation:none !important}
 }
 
-.cover-art img{object-position:44% 58%;filter:saturate(1.08) contrast(1.04)}
+.cover-art img{object-position:46% 50%;filter:saturate(1.08) contrast(1.04)}
 
-.art-mark{opacity:.34;bottom:auto;top:12%}
+.art-mark{display:none}
