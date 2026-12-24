@@ -548,3 +548,5 @@ button.primary:active{transform:translateY(1px) scale(.99)}
 @media (prefers-reduced-motion:reduce){
   .cover:before,.logo,#smokeOverlay i,.load-crest,.bar i{animation:none !important}
 }
+
+.cover-art img{object-position:58% center;filter:saturate(1.05)}

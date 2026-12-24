@@ -57,6 +57,20 @@ export function createNPCs({ scene, heightAt, addFollower }) {
       const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.42, 3, 8), new THREE.MeshStandardMaterial({ color: '#22282d', roughness: 0.9 }));
       leg.position.set(sx, 0.36, 0); g.add(leg);
     }
+    const pc = document.createElement('canvas');
+    pc.width = pc.height = 64;
+    const pg = pc.getContext('2d');
+    pg.fillStyle = '#f7f1e4'; pg.fillRect(0, 0, 64, 64);
+    pg.fillStyle = '#12161a';
+    const v = Math.floor(Math.random() * 3);
+    if (v === 0) { pg.fillRect(28, 8, 8, 48); pg.fillRect(8, 22, 48, 7); }
+    else if (v === 1) { pg.beginPath(); pg.moveTo(16, 18); pg.lineTo(30, 26); pg.lineTo(16, 34); pg.fill(); pg.beginPath(); pg.moveTo(48, 18); pg.lineTo(34, 26); pg.lineTo(48, 34); pg.fill(); pg.fillRect(14, 36, 36, 3); }
+    else { pg.fillRect(12, 38, 40, 14); pg.fillStyle = '#f7f1e4'; for (let i = 0; i < 4; i++) pg.fillRect(16 + i * 10, 38, 3, 14); }
+    pg.fillStyle = '#c42a2c'; pg.beginPath(); pg.ellipse(32, 52, 11, 4, 0, 0, Math.PI * 2); pg.fill();
+    const ptex = new THREE.CanvasTexture(pc); ptex.colorSpace = THREE.SRGBColorSpace;
+    const paint = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.34), new THREE.MeshBasicMaterial({ map: ptex, transparent: true, toneMapped: false }));
+    paint.position.set(0, 1.66, 0.216); g.add(paint);
+
     const label = new THREE.Mesh(
       new THREE.PlaneGeometry(2.1, 0.52),
       new THREE.MeshBasicMaterial({ map: nameSprite(name, color), transparent: true, depthWrite: false })

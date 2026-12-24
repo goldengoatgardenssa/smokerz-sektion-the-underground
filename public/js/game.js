@@ -825,6 +825,45 @@ function box(w, h, d, mat, x = 0, y = 0, z = 0) {
   return m;
 }
 const faceMat = new THREE.MeshStandardMaterial({ color: '#12161a', roughness: 0.55 });
+
+// juggalo face paint: flat white-out with black mask geometry, drawn to canvas
+const paintCache = new Map();
+function paintTexture(style) {
+  if (paintCache.has(style)) return paintCache.get(style);
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const x = c.getContext('2d');
+  x.fillStyle = '#f7f1e4';
+  x.fillRect(0, 0, 128, 128);
+  x.fillStyle = '#12161a';
+  if (style === 'mask') {
+    x.beginPath(); x.moveTo(34, 34); x.lineTo(58, 46); x.lineTo(34, 58); x.closePath(); x.fill();
+    x.beginPath(); x.moveTo(94, 34); x.lineTo(70, 46); x.lineTo(94, 58); x.closePath(); x.fill();
+    x.fillRect(30, 66, 68, 4);
+    x.beginPath(); x.ellipse(64, 102, 26, 14, 0, 0, Math.PI); x.fill();
+    x.fillStyle = '#f7f1e4'; x.fillRect(48, 104, 32, 6);
+  } else if (style === 'cross') {
+    x.fillRect(56, 16, 16, 96); x.fillRect(16, 44, 96, 14);
+  } else if (style === 'teeth') {
+    x.fillRect(24, 74, 80, 30);
+    x.fillStyle = '#f7f1e4';
+    for (let i = 0; i < 6; i++) x.fillRect(28 + i * 13, 74, 5, 30);
+  } else if (style === 'dots') {
+    for (let i = 0; i < 16; i++) {
+      x.beginPath(); x.arc(20 + (i % 4) * 30, 24 + Math.floor(i / 4) * 26, 5, 0, Math.PI * 2); x.fill();
+    }
+  } else if (style === 'blaze') {
+    x.beginPath(); x.moveTo(20, 118); x.lineTo(44, 30); x.lineTo(64, 62); x.lineTo(84, 30); x.lineTo(108, 118); x.closePath(); x.fill();
+    x.fillStyle = '#f7f1e4';
+    x.beginPath(); x.moveTo(38, 118); x.lineTo(52, 62); x.lineTo(64, 84); x.lineTo(76, 62); x.lineTo(90, 118); x.closePath(); x.fill();
+  }
+  x.fillStyle = '#c42a2c';
+  x.beginPath(); x.ellipse(64, 96, 20, 6, 0, 0, Math.PI * 2); x.fill();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  paintCache.set(style, t);
+  return t;
+}
 const soleMat = new THREE.MeshStandardMaterial({ color: '#c9cec7', roughness: 0.95 });
 const armMat = new THREE.MeshStandardMaterial({ color: '#0f7a4a', roughness: 0.85 });
 const metalSmall = new THREE.MeshStandardMaterial({ color: '#cfd6d0', metalness: 0.7, roughness: 0.35 });
@@ -846,6 +885,12 @@ const head = box(0.46, 0.44, 0.42, skinMat, 0, 1.83, 0);
 rig.add(head);
 rig.add(box(0.4, 0.1, 0.38, skinMat, 0, 1.63, 0));            // jaw
 for (const sx of [-0.25, 0.25]) rig.add(box(0.05, 0.12, 0.1, skinMat, sx, 1.8, 0)); // ears
+const facePaint = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.45, 0.43),
+  new THREE.MeshBasicMaterial({ map: paintTexture('mask'), transparent: true, toneMapped: false })
+);
+facePaint.position.set(0, 1.845, 0.213);
+rig.add(facePaint);
 for (const sx of [-0.1, 0.1]) {
   rig.add(box(0.09, 0.07, 0.03, faceMat, sx, 1.87, 0.215));   // eyes
   rig.add(box(0.11, 0.03, 0.02, pantsMat, sx, 1.94, 0.215));  // brows
@@ -886,13 +931,20 @@ const hatGroup = new THREE.Group();
 hatGroup.position.y = 2.12;
 const capMesh = box(0.52, 0.17, 0.5, bodyMat, 0, 0.02, 0);
 capMesh.add(box(0.5, 0.06, 0.26, bodyMat, 0, -0.02, 0.32));
+const bandanaMesh = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.14, 0.52), new THREE.MeshStandardMaterial({ color: '#c42a2c', roughness: 0.9 }));
+bandanaMesh.position.y = -0.02;
+bandanaMesh.add(new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 0.06), new THREE.MeshStandardMaterial({ color: '#c42a2c', roughness: 0.9 })).translateZ(-0.28));
+const dcapMesh = capMesh.clone();
+dcapMesh.material = new THREE.MeshStandardMaterial({ color: '#141414', roughness: 0.85 });
+const dLetter = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.14), new THREE.MeshBasicMaterial({ map: paintTexture('dots'), transparent: true }));
+dLetter.position.set(0, 0.01, 0.253); dcapMesh.add(dLetter);
 const beanieMesh = new THREE.Mesh(new THREE.SphereGeometry(0.31, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), pantsMat);
 beanieMesh.position.y = -0.04; beanieMesh.castShadow = true;
 const crownMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.16, 6), goldMatC);
 const hornL = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.04, 6, 12, Math.PI), goldMatC);
 hornL.position.set(-0.2, 0.06, 0); hornL.rotation.set(Math.PI / 2, 0, 0.5);
 const hornR = hornL.clone(); hornR.position.x = 0.2; hornR.rotation.z = -0.5;
-hatGroup.add(capMesh, beanieMesh, crownMesh, hornL, hornR);
+hatGroup.add(capMesh, beanieMesh, crownMesh, bandanaMesh, dcapMesh, hornL, hornR);
 rig.add(hatGroup);
 
 const chain = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.035, 6, 14), goldMatC);
@@ -928,6 +980,11 @@ function applyCosmetics() {
   glasses.visible = Boolean(c.glasses);
   backpack.visible = c.pack !== false;
   capMesh.visible = c.hat === 'cap';
+  bandanaMesh.visible = c.hat === 'bandana';
+  dcapMesh.visible = c.hat === 'dcap';
+  const paint = c.paint || '';
+  facePaint.visible = Boolean(paint);
+  if (paint) facePaint.material.map = paintTexture(paint);
   beanieMesh.visible = c.hat === 'beanie';
   crownMesh.visible = c.hat === 'crown' || Boolean(c.goat);
   hornL.visible = hornR.visible = Boolean(c.goat);
@@ -2058,6 +2115,8 @@ const SLOTS = [
   { key: 'chain', label: 'chain', opts: [['off', 0], ['gold', 80]] },
   { key: 'glasses', label: 'shades', opts: [['off', 0], ['on', 55]] },
   { key: 'goat', label: 'GOAT outfit', opts: [['off', 0], ['on', 250]] },
+  { key: 'paint', label: 'face paint', opts: [['off', 0], ['mask', 60], ['cross', 60], ['teeth', 60], ['blaze', 90]] },
+  { key: 'hat', label: 'hat', opts: [['off', 0], ['bandana', 45], ['dcap', 55]] },
 ];
 function openWardrobe() {
   document.getElementById('pause').classList.add('hidden');
@@ -2117,7 +2176,7 @@ function applySlot(key, val) {
   if (key === 'chain') c.chain = val === 'gold';
   else if (key === 'glasses') c.glasses = val === 'on';
   else if (key === 'goat') c.goat = val === 'on';
-  else if (key === 'hat') c.hat = val === 'none' ? '' : val;
+  else if (key === 'hat' || key === 'paint') c[key] = val === 'off' ? '' : val;
   else c[key] = val;
   applyCosmetics();
 }
