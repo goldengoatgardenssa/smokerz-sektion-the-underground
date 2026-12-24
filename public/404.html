@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SEKTION INTEL · leaked codes</title>
+<meta name="theme-color" content="#07090a">
+<script>
+  // deep links live at /code/:platform/:code, so resolve the app root first
+  const base = location.pathname.replace(/\/(code\/.*|leak\.html)$/, '/');
+  document.write('<link rel="icon" href="' + base + 'assets/mark.svg" type="image/svg+xml">');
+  document.write('<link rel="stylesheet" href="' + base + 'css/leak.css">');
+  window.__BASE = base;
+  window.__API = '';
+</script>
+</head>
+<body>
+<div class="scan"></div>
+<header class="top">
+  <a class="mark" href="./leak.html"><img id="markImg" alt=""><span><b>SEKTION</b><i>INTEL</i></span></a>
+  <nav class="rail" id="rail">
+    <a href="#feed" data-view="feed" class="on">Feed</a>
+    <a href="#archive" data-view="archive">Archive</a>
+    <a href="#stats" data-view="stats">Stats</a>
+    <a href="#claims" data-view="claims">My Claims</a>
+    <a href="#alerts" data-view="alerts">Alerts</a>
+    <a href="#settings" data-view="settings">Settings</a>
+    <a href="#membership" data-view="membership">Membership</a>
+    <a href="#ops" data-view="ops">Ops</a>
+  </nav>
+  <div class="who"><span id="uName">anon</span><button id="uEdit" class="ghost" title="change identity">id</button></div>
+</header>
+
+<main>
+  <section id="statStrip" class="strip">
+    <div><b id="sActive">—</b><i>active now</i></div>
+    <div><b id="sNew">—</b><i>new today</i></div>
+    <div><b id="sExp">—</b><i>expiring &lt;1h</i></div>
+    <div><b id="sLat">—</b><i>median window</i></div>
+    <button id="stale" class="stale hidden">stale · retry</button>
+  </section>
+
+  <section id="feed" class="view on">
+    <button id="fToggle" class="ghost only-m">filters</button>
+    <div class="filters" id="filters">
+      <input id="q" placeholder="search code or platform" autocomplete="off">
+      <select id="fPlatform" multiple size="1" hidden></select>
+      <div class="chips" id="laneChips"></div>
+      <div class="fRow">
+        <select id="fTld"><option value="">.any</option><option value="com">.com</option><option value="us">.us</option></select>
+        <select id="fState"><option value="">any state</option><option value="active">active</option><option value="expired">expired</option></select>
+        <select id="fMin"><option value="">any value</option><option value="5">$5+</option><option value="25">$25+</option><option value="50">$50+</option><option value="100">$100+</option></select>
+        <select id="fReq"><option value="">any req</option><option value="none">no requirements</option><option value="any">has requirements</option></select>
+        <select id="fClaimed"><option value="">all codes</option><option value="no">not claimed</option><option value="yes">claimed</option></select>
+        <select id="fSort"><option value="newest">newest</option><option value="expiring">expiring</option><option value="value">highest value</option><option value="az">A–Z</option></select>
+      </div>
+    </div>
+    <div id="newPill" class="pill hidden"></div>
+    <div id="lanes" class="lanes"></div>
+    <p id="count" class="count"></p>
+    <div id="feedList" class="list"></div>
+    <button id="more" class="ghost hidden">load more</button>
+  </section>
+
+  <section id="archive" class="view">
+    <div class="filters">
+      <div class="fRow">
+        <select id="aWin"><option value="1">24h</option><option value="7">7d</option><option value="30">30d</option><option value="0">all time</option></select>
+        <input id="aQ" placeholder="search archive">
+        <select id="aPlatform"><option value="">all lanes</option></select>
+      </div>
+    </div>
+    <div id="archList" class="list"></div>
+    <button id="aMore" class="ghost hidden">load more</button>
+  </section>
+
+  <section id="stats" class="view"><div id="statsBody" class="statsBody"></div></section>
+
+  <section id="claims" class="view">
+    <div class="claimTop" id="claimTop"></div>
+    <div class="claimGrid" id="claimGrid"></div>
+    <h3 class="sub">recent check-offs <i>self-reported</i></h3>
+    <div id="claimRecent" class="list"></div>
+  </section>
+
+  <section id="alerts" class="view">
+    <p class="note">Alerts are opt-in only. One alert per code per user, bursty windows arrive as a digest.</p>
+    <div class="card" id="alertCard"></div>
+  </section>
+
+  <section id="settings" class="view"><div class="card" id="setCard"></div></section>
+
+  <section id="membership" class="view"><div class="card" id="memberCard"></div></section>
+
+  <section id="ops" class="view"><div id="opsBody" class="card"></div></section>
+
+  <section id="detail" class="view"></section>
+</main>
+
+<nav class="bottom" id="bottom">
+  <a href="#feed" data-view="feed" class="on">feed</a>
+  <a href="#archive" data-view="archive">archive</a>
+  <a href="#stats" data-view="stats">stats</a>
+  <a href="#claims" data-view="claims">claims</a>
+  <button id="moreNav">more</button>
+</nav>
+<div id="sheet" class="sheet hidden">
+  <a href="#alerts" data-view="alerts">Alerts</a><a href="#settings" data-view="settings">Settings</a>
+  <a href="#membership" data-view="membership">Membership</a><a href="#ops" data-view="ops">Ops</a>
+  <button id="sheetClose" class="ghost">close</button>
+</div>
+
+<script>document.getElementById('markImg').src = window.__BASE + 'assets/mark.svg';</script>
+<script type="module">import(window.__BASE + 'js/leak.js');</script>
+</body>
+</html>
