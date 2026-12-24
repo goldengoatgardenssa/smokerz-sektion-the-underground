@@ -290,6 +290,15 @@ async function loadStatsView() {
       i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
     });
     ctx.stroke(); ctx.lineTo(W - 30, H - 46); ctx.lineTo(30, H - 46); ctx.fill();
+    const today = new Date().toISOString().slice(0, 10);
+    const partial = days[days.length - 1] === today;
+    if (partial) {
+      const x = W - 30, y = H - 46 - (vals[vals.length - 1] / max) * (H - 80);
+      ctx.fillStyle = '#0b1013'; ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#8b9a92'; ctx.stroke();
+      ctx.fillStyle = '#8b9a92'; ctx.font = '16px ui-monospace,monospace';
+      ctx.fillText('today, partial', W - 160, H - 74);
+    }
     ctx.fillStyle = '#8b9a92'; ctx.font = '18px ui-monospace,monospace';
     days.forEach((d, i) => {
       const x = (i / Math.max(1, vals.length - 1)) * (W - 60) + 30;
