@@ -2111,12 +2111,11 @@ const SLOTS = [
   { key: 'hoodie', label: 'hoodie', opts: [['#39ff9b', 0], ['#a06bff', 0], ['#e8b53c', 0], ['#f2f4f0', 0], ['#ff5e5b', 60], ['#7fd7ff', 60]] },
   { key: 'pants', label: 'pants', opts: [['#2a3138', 0], ['#1a1a20', 0], ['#4a5560', 40], ['#5a3f2c', 40]] },
   { key: 'sneakers', label: 'sneakers', opts: [['#f2f4f0', 0], ['#39ff9b', 40], ['#e8b53c', 40], ['#ff5e5b', 40]] },
-  { key: 'hat', label: 'hat', opts: [['cap', 0], ['beanie', 30], ['crown', 90], ['none', 0]] },
+  { key: 'hat', label: 'hat', opts: [['cap', 0], ['beanie', 30], ['crown', 90], ['bandana', 45], ['dcap', 55], ['none', 0]] },
   { key: 'chain', label: 'chain', opts: [['off', 0], ['gold', 80]] },
   { key: 'glasses', label: 'shades', opts: [['off', 0], ['on', 55]] },
   { key: 'goat', label: 'GOAT outfit', opts: [['off', 0], ['on', 250]] },
   { key: 'paint', label: 'face paint', opts: [['off', 0], ['mask', 60], ['cross', 60], ['teeth', 60], ['blaze', 90]] },
-  { key: 'hat', label: 'hat', opts: [['off', 0], ['bandana', 45], ['dcap', 55]] },
 ];
 function openWardrobe() {
   document.getElementById('pause').classList.add('hidden');
