@@ -565,3 +565,11 @@ button.primary:active{transform:translateY(1px) scale(.99)}
   .authTabs{margin-bottom:7px}
   #authFields{gap:7px}
 }
+#play{position:sticky;bottom:8px;z-index:4}
+@media (max-height:700px){
+  .logo{width:min(210px,38vw)}
+  #authBox{padding:9px}
+  .authTabs button,#authFields input,.authRow button{padding:7px;font-size:9px}
+  .handles,.swatches,.hats{margin-top:6px}
+  .landing-title{display:none}
+}
