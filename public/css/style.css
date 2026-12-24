@@ -552,3 +552,9 @@ button.primary:active{transform:translateY(1px) scale(.99)}
 .cover-art img{object-position:46% 50%;filter:saturate(1.08) contrast(1.04)}
 
 .art-mark{display:none}
+
+.logo{width:min(360px,44vw)}
+.authTabs button{padding:7px 4px}
+.authRow button{padding:10px}
+#menu .panel{padding-bottom:10px}
+@media (min-width:900px){.cover-art img{object-position:52% 50%}}
