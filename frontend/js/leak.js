@@ -90,6 +90,7 @@ async function loadStats() {
     $('#sActive').textContent = s.active ?? 0;
     $('#sNew').textContent = s.newToday ?? 0;
     $('#sExp').textContent = s.expiring ?? 0;
+    $('#sExp').classList.toggle('zero', !s.expiring);
     const mins = Math.round((s.medianLatencyMs || 0) / 60000);
     $('#sLat').textContent = !mins ? '—' : mins > 90 ? Math.round(mins / 60) + 'h' : mins + 'm';
     state.stale = false;
@@ -274,7 +275,7 @@ async function loadStatsView() {
   try {
     const s = await fetch(API + '/api/leak/stats').then((r) => r.json());
     box.innerHTML = '';
-    const det = el('div', 'chart'); det.append(el('h3', 'sub', 'detections · last 7 days'));
+    const det = el('div', 'chart'); det.append(el('h3', 'sub', 'detections · last 7 days (peak ' + Math.max(...Object.values(s.byDay), 1) + ')'));
     const cv = el('canvas'); det.append(cv); box.append(det);
     const days = Object.keys(s.byDay).sort().slice(-7);
     const vals = days.map((d) => s.byDay[d]);
@@ -284,18 +285,31 @@ async function loadStatsView() {
     ctx.strokeStyle = '#39ff9b'; ctx.fillStyle = '#39ff9b22'; ctx.lineWidth = 4;
     ctx.beginPath();
     vals.forEach((v, i) => {
-      const x = (i / Math.max(1, vals.length - 1)) * (W - 40) + 20;
-      const y = H - 30 - (v / max) * (H - 60);
+      const x = (i / Math.max(1, vals.length - 1)) * (W - 60) + 30;
+      const y = H - 46 - (v / max) * (H - 80);
       i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
     });
-    ctx.stroke(); ctx.lineTo(W - 20, H - 30); ctx.lineTo(20, H - 30); ctx.fill();
-    const plat = el('div', 'chart'); plat.append(el('h3', 'sub', 'by platform · active'));
-    for (const [k, v] of Object.entries(s.byPlatform)) {
-      const r = el('div', 'kv'); r.append(el('span', '', k), el('b', '', String(v))); plat.append(r);
+    ctx.stroke(); ctx.lineTo(W - 30, H - 46); ctx.lineTo(30, H - 46); ctx.fill();
+    ctx.fillStyle = '#8b9a92'; ctx.font = '18px ui-monospace,monospace';
+    days.forEach((d, i) => {
+      const x = (i / Math.max(1, vals.length - 1)) * (W - 60) + 30;
+      ctx.fillText(d.slice(5), x - 16, H - 18);
+      ctx.fillText(String(vals[i]), x - 8, H - 58 - (vals[i] / max) * (H - 80));
+    });
+    const plat = el('div', 'chart'); plat.append(el('h3', 'sub', 'detections by platform · 7 days'));
+    const rows = Object.entries(s.byPlatform).sort((a, b) => b[1] - a[1]);
+    const pmax = Math.max(1, ...rows.map((r) => r[1]));
+    for (const [k, v] of rows) {
+      const r = el('div', 'brow');
+      r.append(el('span', '', k));
+      const bar = el('i'); bar.style.width = Math.round((v / pmax) * 100) + '%';
+      const track = el('div', 'btrack'); track.append(bar);
+      r.append(track, el('b', '', String(v)));
+      plat.append(r);
     }
     box.append(plat);
     const kpi = el('div', 'chart'); kpi.append(el('h3', 'sub', 'state'));
-    for (const [k, v] of [['active', s.active], ['expired', s.expired], ['generated', s.generated], ['median window', Math.round(s.medianLatencyMs / 60000) + 'm']]) {
+    for (const [k, v] of [['active now', s.active], ['expired', s.expired], ['generated all time', s.generated], ['median open window', Math.round(s.medianLatencyMs / 60000) + 'm']]) {
       const r = el('div', 'kv'); r.append(el('span', '', k), el('b', '', String(v))); kpi.append(r);
     }
     box.append(kpi);
